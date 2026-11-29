@@ -9,6 +9,8 @@
   const background = document.getElementById('bg-layer');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const animationsOn = () => !motion.matches && root.dataset.seikaMotion !== 'off';
+  const houseHref = window.SPACE_PUBLIC === true ? 'house/' : 'voxel-study-cabin-preview/';
+  const quillLink = `<a class="folio-quill" href="${houseHref}" aria-label="进入像素学习小屋"></a>`;
 
   const room = document.createElement('section');
   room.className = 'folio-room';
@@ -28,14 +30,14 @@
           <div class="folio-album-leaf folio-album-left" role="img" aria-label="书桌背景左页"><span class="folio-photo-print"></span></div>
           <div class="folio-album-leaf folio-album-right" role="img" aria-label="书桌背景右页"><span class="folio-photo-print"></span></div>
         </div>
-        <button type="button" class="folio-quill" aria-label="拨动羽毛笔"></button>
+        ${quillLink}
       </div>
       <button type="button" class="folio-shut-album" hidden>合上影集</button>
     </section>
     <section class="folio-book" id="folio-book" aria-label="桌上的书" hidden>
       <div class="folio-binding">
         <div class="folio-viewport" tabindex="0" aria-label="书页"><div class="folio-leaf-content"></div></div>
-        <button type="button" class="folio-quill" aria-label="拨动羽毛笔"></button>
+        ${quillLink}
       </div>
       <div class="folio-controls" aria-label="翻页">
         <button type="button" data-step="-1" aria-label="上一页">‹ 上一页</button>
@@ -146,11 +148,19 @@
   new MutationObserver(syncLamp).observe(root, { attributes: true, attributeFilter: ['data-seika-theme'] });
   syncLamp();
 
+  let houseEntry;
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted || !houseEntry) return;
+    houseEntry.sway.cancel();
+    houseEntry.opening?.remove();
+    houseEntry = undefined;
+  });
   for (const quill of room.querySelectorAll('.folio-quill')) {
-    let sway;
-    quill.addEventListener('click', () => {
-      sway?.cancel();
-      sway = animationsOn()
+    quill.addEventListener('click', async event => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (houseEntry) return;
+      const sway = animationsOn()
         ? quill.animate([
           { transform: 'rotate(0deg)' },
           { transform: 'rotate(-16deg) translateY(-3px)', offset: .23 },
@@ -159,6 +169,12 @@
           { transform: 'rotate(0deg)' }
         ], { duration: 540, easing: 'ease-out' })
         : quill.animate([{ filter: 'brightness(1.45)' }, { filter: 'none' }], { duration: 220 });
+      const entry = { sway };
+      houseEntry = entry;
+      await sway.finished.catch(() => {});
+      if (houseEntry !== entry) return;
+      if (animationsOn() && window.OpenPageFlip) await openHouseBook(entry);
+      if (houseEntry === entry) location.assign(quill.href);
     });
   }
 
@@ -447,14 +463,17 @@
     const before = snapshot();
     selectLeaf(index);
     const after = snapshot();
-    await flipPages(binding, backwards ? [after, before] : [before, after], backwards, () => {
-      turning = false;
-      fitPaper();
-      updateControls();
+    await flipPages(binding, backwards ? [after, before] : [before, after], {
+      backwards,
+      onFinish() {
+        turning = false;
+        fitPaper();
+        updateControls();
+      }
     });
   }
 
-  async function flipPages(surface, sequence, backwards, onFinish, spread = false) {
+  async function flipPages(surface, sequence, { backwards = false, spread = false, onFinish, trackDeskTurn = true }) {
     const sheet = document.createElement('div');
     sheet.className = 'folio-turn';
     sheet.inert = true;
@@ -467,10 +486,10 @@
     const dispose = (finished = false) => {
       engine?.destroy();
       sheet.remove();
-      stopTurn = undefined;
-      onFinish(finished);
+      if (stopTurn === dispose) stopTurn = undefined;
+      onFinish?.(finished);
     };
-    stopTurn = dispose;
+    if (trackDeskTurn) stopTurn = dispose;
     try {
       const bounds = sheet.getBoundingClientRect();
       engine = window.OpenPageFlip.createBook(host, {
@@ -500,8 +519,36 @@
       for (const page of sequence) if (page.copy) page.copy.scrollTop = page.scroll;
       await (backwards ? engine.flipPrev('bottom') : engine.flipNext('bottom'));
     } finally {
-      if (stopTurn === dispose) dispose(true);
+      if (!trackDeskTurn || stopTurn === dispose) dispose(true);
     }
+  }
+
+  function albumPages(left, right) {
+    const cover = jacket.cloneNode(true);
+    cover.hidden = false;
+    left.dataset.density = 'hard';
+    // Solo covers are paired with a back board so the two inner pages form one spread.
+    const back = document.createElement('div');
+    back.className = 'folio-jacket';
+    return [cover, left, right, back].map(frame => ({ frame }));
+  }
+
+  async function openHouseBook(entry) {
+    const opening = document.createElement('div');
+    opening.className = 'folio-house-opening';
+    opening.setAttribute('aria-hidden', 'true');
+    const spread = document.createElement('div');
+    spread.className = 'folio-house-spread';
+    const pages = Array.from(photo.children, page => page.cloneNode(true));
+    spread.append(...pages);
+    opening.append(spread);
+    const sequence = albumPages(...pages.map(page => page.cloneNode(true)));
+    sequence[0].frame.querySelector('.folio-jacket-label').remove();
+    entry.opening = opening;
+    document.body.append(opening);
+    await flipPages(spread, sequence, { spread: true, trackDeskTurn: false }).catch(() => {});
+    // Let the spread rest open briefly before leaving Space.
+    await new Promise(resolve => setTimeout(resolve, 200));
   }
 
   function setAlbum(open) {
@@ -544,20 +591,18 @@
       album.setAttribute('data-flipping', '');
       retract.cancel();
     }
-    const cover = jacket.cloneNode(true);
-    cover.hidden = false;
     const [left, right] = Array.from(photo.querySelectorAll('.folio-album-leaf'), leaf => leaf.cloneNode(true));
-    left.dataset.density = 'hard';
-    // Solo covers are paired with a back board so the two inner pages form one spread.
-    const back = document.createElement('div');
-    back.className = 'folio-jacket';
     album.setAttribute('data-flipping', '');
-    void flipPages(albumBinding, [cover, left, right, back].map(frame => ({ frame })), !open, finished => {
-      album.removeAttribute('data-flipping');
-      if (!finished) return;
-      commit();
-      if (open) photo.animate([folded, unfolded], foldTiming);
-    }, true);
+    void flipPages(albumBinding, albumPages(left, right), {
+      backwards: !open,
+      spread: true,
+      onFinish(finished) {
+        album.removeAttribute('data-flipping');
+        if (!finished) return;
+        commit();
+        if (open) photo.animate([folded, unfolded], foldTiming);
+      }
+    });
   }
 
   function canTurnAtEdge(step) {

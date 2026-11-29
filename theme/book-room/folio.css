@@ -1,7 +1,10 @@
-.folio-room {
+.folio-room, .folio-house-opening {
   --folio-original-wall: url("../room-assets/study-room-reader.webp");
-  --folio-wood: url("../room-assets/desk-wood.webp");
   --folio-jacket-art: url("album-ivory.webp");
+}
+
+.folio-room {
+  --folio-wood: url("../room-assets/desk-wood.webp");
   --folio-quill-art: url("album-quill.webp");
   --wood: #bd8855;
   --wood-light: #e0b77d;
@@ -412,6 +415,7 @@ body.folio-live.seika-study-space .folio-grid #sidebar.folio-shelf {
   translate: 0 -100%;
   transform-origin: 50% 98%;
 }
+.folio-quill:focus-visible { outline: 2px solid #ad834b; outline-offset: 2px; }
 .folio-quill:is(:hover, :focus-visible)::before { filter: brightness(1.22) drop-shadow(1px 2px 1px #39192466); }
 .folio-quill::before {
   content: "";
@@ -453,13 +457,48 @@ body.folio-live.seika-study-space .folio-grid #sidebar.folio-shelf {
   .folio-book .folio-quill::before { animation: none !important; }
 }
 [data-seika-motion="off"] .folio-book .folio-quill::before { animation: none !important; }
+
+.folio-house-opening {
+  --paper-edge: #e1cda3;
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #47312285, #1a100de8);
+  touch-action: none;
+}
+.folio-house-spread {
+  --photo-width: min(86vw, 116dvh, 560px);
+  --photo-height: calc(var(--photo-width) * 297 / 420);
+  --album-wing: 0px;
+  position: relative;
+  width: var(--photo-width);
+  aspect-ratio: 420 / 297;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.folio-house-spread:has(> .folio-turn) > .folio-album-leaf { visibility: hidden; }
+.folio-house-spread > .folio-album-leaf {
+  position: relative;
+  box-shadow: 0 5px 0 -1px #e4cba0, 0 8px 0 -1px #9a734f, 3px 14px 22px #1a0d0d64;
+}
+.folio-house-spread .folio-album-left { border-radius: 7px 2px 2px 7px; }
+.folio-house-spread .folio-album-right { border-radius: 2px 7px 7px 2px; }
+.folio-house-spread .folio-photo-print { background-position: 75% center; background-size: cover; }
+.folio-house-spread .folio-turn,
+.folio-album-binding .folio-turn {
+  translate: var(--album-slide, 0px) 0;
+  overflow: visible;
+}
+.folio-house-spread .opf-book,
+.folio-album-binding .opf-book { perspective: 5200px; }
+
 .folio-album-binding .folio-turn {
   inset: 0 auto auto 50%;
   width: calc(var(--cover-width) * 2);
   height: var(--cover-height);
   margin-inline-start: calc(var(--cover-width) * -1);
-  translate: var(--album-slide, 0px) 0;
-  overflow: visible;
 }
 .folio-binding { position: relative; }
 .folio-viewport {
@@ -520,7 +559,6 @@ body.folio-live.seika-study-space .folio-grid #sidebar.folio-shelf {
   --opf-sheet-color: var(--paper-edge);
 }
 .folio-turn > * { width: 100%; height: 100%; }
-.folio-album-binding .opf-book { perspective: 5200px; }
 .folio-fold-page { overflow: hidden; background: var(--paper); }
 .folio-fold-page .folio-viewport { width: 100%; height: 100%; border-radius: 0; scrollbar-width: none; }
 
