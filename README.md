@@ -85,6 +85,7 @@
 | 路由 | 页面 | 说明 |
 | --- | --- | --- |
 | `/space/` | Colorful Seika 主页 | 林间互动书桌、学科阅读器与每日任务手账 |
+| `/space/house/` | Seika 像素学习小屋 | 走进客厅与七间学科房，坐到书桌前可打开对应学科 |
 | `/space/code-analysis/` | Code Analysis | 洛谷刷题、代码诊断与思维沉淀工作台 |
 | `/recite/` | 课程背诵 | 独立公开课程背诵站 |
 

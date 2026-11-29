@@ -1,21 +1,19 @@
 import {
-  IMAGE_STORE as IDB_STORE, LEGACY_SUBJECTS, SPACE_STATE_KEY as STORAGE_KEY, downloadBlob, isLocalSubject,
+  IMAGE_STORE as IDB_STORE, LEGACY_SUBJECTS, SPACE_STATE_KEY as STORAGE_KEY, downloadBlob, findStudySubject, isLocalSubject,
   openSpaceDatabase, openSubjectLibrary, readSubjectPack, resourceUrl, setupSubjectPages
-} from './subjects.js?v=4';
-import { SITE_CONFIG } from './site-config.js';
+} from './subjects.js?v=5';
+import {
+  SITE_CONFIG, LOCAL_STUDY_BASE, PRIVATE_STUDY_URL_KEY,
+  parsePrivateStudyBase, savedPrivateStudyBase, subjectCardUrl
+} from './site-config.js?v=house-1';
 import { driveSync } from './sync/google-drive-sync.js?v=1';
 
 const EMOJIS = ['✿','❀','🌸','⭐','💫','🎀','🦋','🌙'];
 const CATEGORY_ICONS = { 数学:'📐', 物理:'⚛️', 计算机:'💻', AI:'🤖' };
 const DEFAULT_SUBJECT_COLORS = new Map(LEGACY_SUBJECTS.map(({ id, color }) => [id, color]));
 const SPACE_ROOT = new URL('./', import.meta.url).href;
-const LOCAL_STUDY_BASE = 'http://127.0.0.1:8000/';
-const PRIVATE_STUDY_URL_KEY = 'kotori-seika-private-study-url';
 const SYNC_PROVIDER_KEY = 'kotori-seika-sync-provider';
-let privateStudyBase = window.SPACE_PUBLIC === true ? '' : SPACE_ROOT;
-if (window.SPACE_PUBLIC === true) {
-  try { privateStudyBase = parsePrivateStudyBase(localStorage.getItem(PRIVATE_STUDY_URL_KEY)); } catch (_) {}
-}
+let privateStudyBase = window.SPACE_PUBLIC === true ? savedPrivateStudyBase() : SPACE_ROOT;
 let subjectLibrary;
 let subjectPages;
 let renderedCatalog;
@@ -550,19 +548,6 @@ function renderAll() {
   if (enteringRoom) main.dispatchEvent(new Event('seika:room-change'));
 }
 
-function parsePrivateStudyBase(value) {
-  try {
-    const url = new URL(value);
-    const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) return '';
-    if (url.username || url.password || url.search || url.hash || url.origin === location.origin) return '';
-    if (!url.pathname.endsWith('/')) url.pathname += '/';
-    return url.href;
-  } catch {
-    return '';
-  }
-}
-
 function renderSubjectNav() {
   const nav = document.getElementById('subject-nav');
   if (renderedCatalog !== subjectLibrary.subjects) {
@@ -570,7 +555,7 @@ function renderSubjectNav() {
     for (const subject of subjectLibrary.subjects) {
       if (subject.archived) continue;
       if (groups.at(-1)?.category !== subject.category) groups.push({ category:subject.category, cards:[] });
-      const url = resourceUrl(subject.url);
+      const url = subjectCardUrl(resourceUrl(subject.url), privateStudyBase || LOCAL_STUDY_BASE);
       const attributes = `class="subject-btn subject-card${subject.category ? ' sub' : ''}" data-subject="${subject.id}"`;
       const label = `<span class="seika-door-icon" aria-hidden="true"></span>${escHtml(subject.name)}`;
       groups.at(-1).cards.push(url
@@ -628,6 +613,22 @@ function renderSubjectNav() {
     if (active) btn.setAttribute('aria-current', 'true');
     else btn.removeAttribute('aria-current');
   });
+}
+
+function openRequestedRoom() {
+  const room = new URLSearchParams(location.search).get('room');
+  if (!room || document.documentElement.classList.contains('space-gate-pending')) return;
+  const id = room === 'tasks' ? room : findStudySubject(subjectLibrary.subjects, room)?.id;
+  const drawer = Array.from(document.querySelectorAll('#sidebar .subject-btn[data-subject]'))
+    .find(button => button.dataset.subject === id);
+  if (!drawer) {
+    const legacy = LEGACY_SUBJECTS.find(subject => subject.id === room);
+    showToast(legacy ? `当前学科目录里没有「${legacy.name}」` : '当前学科目录里没有这个学科');
+  } else if (drawer.matches('a[href]')) {
+    location.replace(drawer.href);
+  } else {
+    drawer.click();
+  }
 }
 
 function renderTaskSummary() {
@@ -1242,6 +1243,7 @@ function savePrivateStudyBase() {
   }
   privateStudyBase = base;
   input.value = base;
+  renderedCatalog = undefined;
   renderedProjects = undefined;
   renderSubjectNav();
   showToast(base ? '已保存私有学习入口' : 'CS Learning 已恢复为本机入口');
@@ -2042,6 +2044,8 @@ async function init() {
   renderMusic();
   setupEvents();
   renderAll();
+  // Let the folio decorate the rendered drawers before opening the requested one.
+  queueMicrotask(openRequestedRoom);
   const refreshDeadlines = () => {
     renderTaskTodo();
     updateTaskNotificationControl();

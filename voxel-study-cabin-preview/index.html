@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#221712">
+  <title>Seika 像素学习小屋</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script src="../gate-config.js"></script>
+</head>
+<body>
+  <main id="cabin" aria-label="Seika 像素学习小屋">
+    <canvas id="world" aria-label="可探索的三维小屋"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <header class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i></span>
+      <div><p>SEIKA STUDY CABIN</p><h1>像素学习小屋</h1></div>
+    </header>
+
+    <aside class="navigation" aria-label="房间和操作">
+      <div class="map-panel">
+        <div class="map-heading"><span>小屋平面图</span><button id="help" type="button" aria-label="操作指南" title="操作指南">?</button></div>
+        <canvas id="map" width="320" height="273" aria-hidden="true"></canvas>
+      </div>
+      <div class="location"><span></span><strong id="location" role="status">暖灯客厅</strong></div>
+    </aside>
+
+    <div id="reticle" aria-hidden="true"></div>
+    <div id="prompt" class="prompt" hidden><kbd id="prompt-key">E</kbd><span id="prompt-label"></span></div>
+    <button id="capture" type="button">点击探索小屋</button>
+    <button id="stand" type="button" aria-keyshortcuts="E" hidden><kbd aria-hidden="true">E</kbd> 起身</button>
+    <div class="desktop-keys" aria-label="桌面操作">
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</span>
+      <span><kbd>鼠标</kbd> 环视</span>
+      <span><kbd>E</kbd> 交互</span>
+      <span><kbd>Esc</kbd> 释放鼠标</span>
+    </div>
+
+    <div id="stick" class="stick" aria-label="拖动摇杆移动"><div id="thumb"></div></div>
+    <button id="touch-action" class="touch-action" type="button" aria-label="与准星所指物件交互"><i aria-hidden="true">◆</i>交互</button>
+    <p class="touch-hint">左侧摇杆移动 · 拖动场景环视</p>
+
+    <p id="notice" class="notice" role="status" hidden></p>
+    <div id="seat-transition" role="status" hidden>进入 Colorful Seika</div>
+    <dialog id="panel" aria-labelledby="panel-title" aria-describedby="panel-description">
+      <div class="panel-content">
+        <button id="close-panel" type="button" aria-label="关闭">×</button>
+        <p id="panel-kicker"></p>
+        <h2 id="panel-title"></h2>
+        <p id="panel-description"></p>
+        <div id="panel-body"></div>
+      </div>
+    </dialog>
+  </main>
+  <script type="module" src="./cabin.js"></script>
+</body>
+</html>

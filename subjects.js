@@ -31,7 +31,21 @@ export const LEGACY_SUBJECTS = [
   { id:'research', name:'科研', icon:'🔬', category:'AI', color:'plum' }
 ];
 const legacyIds = new Set(LEGACY_SUBJECTS.map(subject => subject.id));
+const ROOM_ALIASES = { 'math-ode':'ODE', 'cs-dsa':'DSA', 'ai-cv':'CV' };
 export const isLocalSubject = id => typeof id === 'string' && id.startsWith('subject-');
+
+export function findStudySubject(subjects, id) {
+  const exact = subjects.find(subject => subject?.id === id);
+  if (exact) return exact.archived ? null : exact;
+  const legacy = LEGACY_SUBJECTS.find(subject => subject.id === id);
+  if (!legacy) return null;
+
+  const normalize = name => name.normalize('NFKC').trim().toLowerCase();
+  const names = [legacy.name, ROOM_ALIASES[id]].filter(Boolean).map(normalize);
+  const matches = subjects.filter(subject => !subject?.archived && typeof subject?.name === 'string' &&
+    names.includes(normalize(subject.name)));
+  return matches.length === 1 ? matches[0] : null;
+}
 
 export function resourceUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return '';

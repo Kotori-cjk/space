@@ -1,0 +1,21 @@
+# Seika 像素学习小屋
+
+在线版位于 [Space 小屋](https://kotori-cjk.github.io/space/house/)。
+
+在 `D:\workspace\Kotori_seika` 运行现有预览服务器，再打开 [本地小屋](http://127.0.0.1:8765/voxel-study-cabin-preview/)。
+
+```powershell
+node space/scripts/preview.mjs --port=8765
+```
+
+桌面点击场景锁定鼠标，WASD 移动，E 或点击交互，Esc 释放鼠标。触屏使用左下摇杆和拖动环视，可直接点物件或用右下交互键。
+
+壁炉旁的拱口通往学科走廊，两侧依照 Space 的学科抽屉布置七间卧室。打开房门后步行进出，在室内书桌和门牌处查阅资料。坐进书架前的红沙发可以从低视点看炉火、环视。按 E 或点「起身」回到坐下前的位置。客厅的课程背诵、CS Learning、洛谷学习计划门在新标签页打开对应项目。客厅另一端的大门通往花园和可走下台阶的泳池。
+
+客厅木书桌上的任务书展示当天的任务。若 Space 和预览使用相同的浏览器来源，任务书直接读取当天记录。线上 Space 和本地预览的浏览器存储分别隔离。可在原 Space 用「设置 → 数据管理 → 导出数据」，然后在任务书中选择备份。备份只提取任务字段，结果保存在当前页面内存。
+
+客厅书桌椅直接打开 Space 的「每日任务」，卧室书桌椅直接打开对应学科抽屉。如果学科卡片配置了资料链接，入座后会打开该链接。访问需要登录的 Space 时，登录完成后会继续打开原先选择的学科。可用浏览器的返回键回到小屋。
+
+学科目录使用同源 IndexedDB 的只读事务。未配置的房间链接取自默认学科、工作树中的课程路径以及站点配置。现有站点会继续执行自己的访问流程。
+
+模型、室内布局、花园、地毯与窗景为本示例制作。烟囱石砖、门板木纹、草皮、树叶和水面使用 [Kenney Voxel Pack](https://kenney.nl/assets/voxel-pack) 的 CC0 纹理，许可见 [KENNEY-CC0.txt](assets/KENNEY-CC0.txt)。实现参考了 [three.js 方块示例](https://threejs.org/examples/#webgl_geometry_minecraft)、[noa](https://github.com/fenomas/noa) 和 [Minetest Game 的书架、灯具节点](https://github.com/minetest/minetest_game/blob/master/mods/default/nodes.lua)。

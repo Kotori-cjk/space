@@ -29,13 +29,20 @@ const paths = [
   'theme/vendor/ripplet-1.1.0/LICENSE', 'theme/vendor/liquid-ripple-0.1.1/index.js',
   'theme/vendor/liquid-ripple-0.1.1/chunk-5DBRBCS5.js', 'theme/vendor/liquid-ripple-0.1.1/LICENSE'
 ];
+const housePaths = [
+  'index.html', 'style.css', 'cabin.js', 'catalog.js', 'world.js', 'renderer.js', 'art.js', 'garden.js',
+  'assets/brick_grey.png', 'assets/grass_top.png', 'assets/leaves.png', 'assets/water.png', 'assets/wood.png',
+  'assets/KENNEY-CC0.txt'
+];
 
 await rm(output, { recursive:true, force:true });
 await mkdir(output);
-for (const relative of paths) {
+async function copyPublicFile(source, relative = source) {
   const target = path.join(output, relative);
   await mkdir(path.dirname(target), { recursive:true });
-  await copyFile(path.join(root, relative), target);
+  await copyFile(path.join(root, source), target);
 }
+for (const relative of paths) await copyPublicFile(relative);
+for (const relative of housePaths) await copyPublicFile(`voxel-study-cabin-preview/${relative}`, `house/${relative}`);
 await writeFile(path.join(output, 'gate-config.js'), 'window.SPACE_PUBLIC = true;\n');
 console.log('Public Space built in .public-pages/');

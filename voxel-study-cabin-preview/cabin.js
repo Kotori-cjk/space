@@ -1,0 +1,621 @@
+import { SITE_CONFIG, spaceRoomUrl } from '../site-config.js?v=house-1';
+import { SPACE_STATE_KEY } from '../subjects.js?v=5';
+import { makeArtwork } from './art.js';
+import { loadResources, PROJECTS, ROOMS } from './catalog.js';
+import { GARDEN, POOL, inPool } from './garden.js';
+import { createRenderer, fieldOfView } from './renderer.js';
+import { buildWorld, ENTRY, HALL, LOBBY, roomArea, SPAWN } from './world.js';
+
+const $ = id => document.getElementById(id);
+const cabin = $('cabin'), stand = $('stand'), seatTransition = $('seat-transition');
+const canvas = $('world'), panel = $('panel'), capture = $('capture'), stick = $('stick');
+const prompt = $('prompt'), reticle = $('reticle'), touchAction = $('touch-action');
+const map = $('map').getContext('2d');
+const coarsePointer = matchMedia('(pointer: coarse)');
+const keys = new Set();
+const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
+const player = { ...SPAWN };
+const EYE_HEIGHT = 1.69, RADIUS = .265, REACH = 3.12;
+const FULL_SWING = Math.PI * .51;
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const isLocked = () => document.pointerLockElement === canvas;
+const origin = () => [player.x, eyeHeight, player.z];
+let touchMode = coarsePointer.matches, dragMode = false, drag = null, stickPointer = null;
+let joystick = [0, 0], currentTarget = null, resourceIndex = new Map(), noticeTimer;
+let projectIndex = new Map(PROJECTS.map(project => [project.id, project.fallback]));
+let redraw = true, previousRoom, taskSnapshot = null, sitting = null, eyeHeight = EYE_HEIGHT;
+let birdsAudio, nextChirp = 0;
+
+function setTouchMode(active) {
+  touchMode = active;
+  cabin.classList.toggle('touch-mode', touchMode);
+  $('prompt-key').textContent = touchMode ? '触' : 'E';
+}
+setTouchMode(touchMode);
+coarsePointer.addEventListener('change', event => setTouchMode(event.matches));
+
+function announce(message) {
+  $('notice').textContent = message;
+  $('notice').hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 2700);
+}
+
+function showPanel(kicker, title, description, content) {
+  keys.clear();
+  stopStick();
+  if (isLocked()) document.exitPointerLock();
+  $('panel-kicker').textContent = kicker;
+  $('panel-title').textContent = title;
+  $('panel-description').textContent = description;
+  $('panel-body').replaceChildren(...content);
+  if (!panel.open) panel.showModal();
+}
+
+function showResources(room) {
+  const record = resourceIndex.get(room.id);
+  const links = (record?.links || []).map(resource => {
+    const link = document.createElement('a');
+    link.href = resource.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = resource.title;
+    return link;
+  });
+  const fallback = links.length ? [] : [paragraph('正在读取学科目录。请稍后再次查看。')];
+  showPanel(room.category, room.object, `打开「${record?.subject || room.name}」的学习资料。`, links.length ? links : fallback);
+}
+
+function taskEntries(raw) {
+  if (!Array.isArray(raw)) return null;
+  return raw.filter(task => typeof task?.title === 'string' && typeof task.date === 'string')
+    .map(task => ({
+      date: task.date, title: task.title, done: Boolean(task.done),
+      detail: typeof task.detail === 'string' ? task.detail : ''
+    }));
+}
+
+function sameOriginTasks() {
+  try {
+    const data = localStorage.getItem(SPACE_STATE_KEY);
+    return data ? taskEntries(JSON.parse(data)?.tasks) : null;
+  } catch {
+    return null;
+  }
+}
+
+function showTasks() {
+  const now = new Date();
+  const day = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+  const all = taskSnapshot ?? sameOriginTasks();
+  const tasks = (all || []).filter(task => task.date === day);
+  const done = tasks.filter(task => task.done).length;
+  const list = document.createElement('ul');
+  list.className = 'task-list';
+  for (const task of [...tasks.filter(task => !task.done), ...tasks.filter(task => task.done)]) {
+    const item = document.createElement('li');
+    const label = document.createElement('strong');
+    const state = document.createElement('small');
+    label.textContent = task.title;
+    state.textContent = task.done ? '已完成' : '待完成';
+    state.className = task.done ? 'task-done' : 'task-open';
+    item.append(label, state);
+    if (task.detail.trim()) item.append(paragraph(task.detail));
+    list.append(item);
+  }
+
+  const controls = document.createElement('div');
+  controls.className = 'task-source';
+  const choose = document.createElement('input');
+  choose.type = 'file';
+  choose.accept = '.json,application/json';
+  choose.hidden = true;
+  const upload = document.createElement('button');
+  upload.type = 'button';
+  upload.textContent = '读取 Space 备份';
+  upload.addEventListener('click', () => choose.click());
+  const message = paragraph('');
+  message.setAttribute('role', 'status');
+  choose.addEventListener('change', async () => {
+    if (!choose.files.length) return;
+    try {
+      const parsed = taskEntries(JSON.parse(await choose.files[0].text())?.tasks);
+      if (!parsed) throw new Error('Invalid task backup');
+      taskSnapshot = parsed;
+      if (panel.open && $('panel-title').textContent === '每日任务') showTasks();
+    } catch {
+      message.textContent = '没有读到任务。请选择 Space「设置 → 数据管理 → 导出数据」生成的 JSON。';
+    }
+    choose.value = '';
+  });
+  controls.append(choose, upload, message);
+  const space = document.createElement('a');
+  space.href = SITE_CONFIG.spaceUrl;
+  space.target = '_blank';
+  space.rel = 'noopener noreferrer';
+  space.textContent = '打开 Colorful Seika';
+  controls.append(space);
+  const source = taskSnapshot ? '从已选择的备份读取' : all ? '从同源 Space 读取' : '可以从 Space 的「导出数据」备份读取';
+  const description = tasks.length ? `已完成 ${done} / ${tasks.length} 项 · ${source}`
+    : `${all ? '今天没有记录' : '当前预览地址没有 Space 任务记录'} · ${source}`;
+  showPanel(day, '每日任务', description, tasks.length ? [list, controls] : [controls]);
+}
+
+function paragraph(text) {
+  const node = document.createElement('p');
+  node.textContent = text;
+  return node;
+}
+
+$('help').addEventListener('click', () => showPanel('操作指南', '在小屋里走走',
+  '从壁炉旁的拱口进入学科走廊。客厅另一头的大门通往花园与泳池。',
+  [
+    paragraph('桌面 · 点击场景锁定鼠标，WASD 移动，移动鼠标环视。按 E 或点击交互，按 Esc 释放鼠标。'),
+    paragraph('触屏 · 左侧摇杆移动，拖动场景环视。轻点门或家具，也可以把准星对准它再按「交互」。'),
+    paragraph('沙发 · 坐在壁炉旁可以环视。按 E 或点「起身」继续走动。'),
+    paragraph('书桌 · 点书本或告示牌看资料。坐书桌椅进入 Space 的每日任务或对应学科。')
+  ]));
+$('close-panel').addEventListener('click', () => panel.close());
+panel.addEventListener('click', event => { if (event.target === panel) panel.close(); });
+
+function requestLook() {
+  if (touchMode || dragMode || isLocked() || panel.open || (sitting && !sitting.settled)) return;
+  function useDrag() {
+    if (isLocked() || dragMode) return;
+    dragMode = true;
+    capture.hidden = true;
+    announce('按住鼠标拖动环视，轻点近处物件交互。');
+  }
+  document.addEventListener('pointerlockerror', useDrag, { once: true });
+  try {
+    const result = canvas.requestPointerLock();
+    if (result?.catch) result.catch(useDrag).finally(() => document.removeEventListener('pointerlockerror', useDrag));
+  } catch {
+    document.removeEventListener('pointerlockerror', useDrag);
+    useDrag();
+  }
+}
+
+function turn(dx, dy, multiplier) {
+  if (sitting && !sitting.settled) return;
+  player.yaw += dx * multiplier;
+  player.pitch = clamp(player.pitch - dy * multiplier, -1.19, 1.19);
+  redraw = true;
+}
+
+function sight(screenX = canvas.clientWidth / 2, screenY = canvas.clientHeight / 2) {
+  const aspect = canvas.clientWidth / canvas.clientHeight;
+  const tangent = Math.tan(fieldOfView(aspect) / 2);
+  const x = (screenX / canvas.clientWidth * 2 - 1) * tangent * aspect;
+  const y = (1 - screenY / canvas.clientHeight * 2) * tangent;
+  const c = Math.cos(player.yaw), s = Math.sin(player.yaw);
+  const cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
+  const ray = [s * cp + c * x - s * sp * y, sp + cp * y, -c * cp + s * x + c * sp * y];
+  const length = Math.hypot(...ray);
+  return ray.map(value => value / length);
+}
+
+function rayBox(start, direction, volume) {
+  let near = 0, far = REACH + .05;
+  for (let axis = 0; axis < 3; axis++) {
+    const d = direction[axis], p = start[axis];
+    if (Math.abs(d) < .00001) {
+      if (p < volume.min[axis] || p > volume.max[axis]) return Infinity;
+      continue;
+    }
+    const a = (volume.min[axis] - p) / d, b = (volume.max[axis] - p) / d;
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+    if (near > far) return Infinity;
+  }
+  return near;
+}
+
+function doorSpace(x, z, angle) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return [x * c - z * s, x * s + z * c];
+}
+
+function findTarget(world, ray) {
+  const start = origin();
+  let closest = REACH, selected = null;
+  for (const volume of world.hit) closest = Math.min(closest, rayBox(start, ray, volume) + .04);
+  for (const action of world.actions) {
+    const distance = rayBox(start, ray, action);
+    if (distance < closest) {
+      closest = distance;
+      selected = action;
+    }
+  }
+  for (const door of world.doors) {
+    const angle = door.base + door.angle;
+    const [x, z] = doorSpace(player.x - door.hinge[0], player.z - door.hinge[2], angle);
+    const [dx, dz] = doorSpace(ray[0], ray[2], angle);
+    const distance = rayBox([x, eyeHeight, z], [dx, ray[1], dz],
+      { min: [-.025, .02, -.16], max: [door.width + .025, 2.71, .16] });
+    if (distance < closest) {
+      closest = distance;
+      selected = door;
+    }
+  }
+  return selected;
+}
+
+function hitsRectangle(x, z, x1, x2, z1, z2) {
+  return Math.hypot(x - clamp(x, x1, x2), z - clamp(z, z1, z2)) < RADIUS;
+}
+
+function hitsDoor(x, z, door) {
+  const [u, v] = doorSpace(x - door.hinge[0], z - door.hinge[2], door.base + door.angle);
+  return hitsRectangle(u, v, 0, door.width, -.085, .085);
+}
+
+function blocked(world, x, z) {
+  if (world.hit.some(({ min, max }) =>
+    min[1] < EYE_HEIGHT && hitsRectangle(x, z, min[0], max[0], min[2], max[2]))) return true;
+  return world.doors.some(door => hitsDoor(x, z, door));
+}
+
+function move(world, delta) {
+  const pressed = (a, b) => keys.has(a) || keys.has(b);
+  const forward = Number(pressed('KeyW', 'ArrowUp')) - Number(pressed('KeyS', 'ArrowDown')) - joystick[1];
+  const lateral = Number(pressed('KeyD', 'ArrowRight')) - Number(pressed('KeyA', 'ArrowLeft')) + joystick[0];
+  const magnitude = Math.hypot(forward, lateral);
+  if (!magnitude || panel.open || sitting) return;
+  const c = Math.cos(player.yaw), s = Math.sin(player.yaw);
+  const scale = delta * (inPool(player.x, player.z) ? 2.25 : 3.7) / Math.max(1, magnitude);
+  const dx = (s * forward + c * lateral) * scale, dz = (-c * forward + s * lateral) * scale;
+  const steps = Math.ceil(Math.hypot(dx, dz) / .13);
+  for (let step = 0; step < steps; step++) {
+    if (!blocked(world, player.x + dx / steps, player.z)) player.x += dx / steps;
+    if (!blocked(world, player.x, player.z + dz / steps)) player.z += dz / steps;
+  }
+  redraw = true;
+}
+
+function label(target) {
+  if (!target) return '';
+  if (target.project) return '打开 ' + target.project.title;
+  if ('angle' in target) {
+    const [, depth] = doorSpace(player.x - target.center[0], player.z - target.center[1], target.base);
+    return (target.open ? '关门 · ' : '开门 · ') + (depth > 0 ? target.into : target.out);
+  }
+  return target.label;
+}
+
+function activate(target) {
+  if (!target || panel.open || sitting) return;
+  if (target.project) {
+    if (isLocked()) document.exitPointerLock();
+    window.open(projectIndex.get(target.project.id), '_blank', 'noopener,noreferrer');
+  } else if ('angle' in target) {
+    const [side, depth] = doorSpace(player.x - target.center[0], player.z - target.center[1], target.base);
+    if (target.open && Math.abs(depth) < .48 && Math.abs(side) < 1.08) {
+      announce('离开门槛一点，再操作房门。');
+      return;
+    }
+    target.open = !target.open;
+    if (target.into === '花园与泳池') enableBirds();
+    updateAffordance(target);
+  } else if (target.tasks) {
+    showTasks();
+  } else if (target.seat) {
+    keys.clear();
+    stopStick();
+    if (target.view && isLocked()) document.exitPointerLock();
+    const turnToSeat = target.seat.yaw - player.yaw;
+    const angle = Math.atan2(Math.sin(turnToSeat), Math.cos(turnToSeat));
+    sitting = {
+      start: performance.now(), from: { ...player }, fromHeight: eyeHeight,
+      to: target.seat, angle, view: target.view, settled: false,
+      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 720
+    };
+    cabin.classList.add('seated');
+    updateAffordance(null);
+    seatTransition.hidden = !target.view;
+  } else {
+    showResources(target.room);
+  }
+}
+
+function resetSeat() {
+  if (!sitting) return;
+  Object.assign(player, sitting.from);
+  eyeHeight = sitting.fromHeight;
+  sitting = null;
+  cabin.classList.remove('seated');
+  stand.hidden = true;
+  seatTransition.hidden = true;
+  redraw = true;
+}
+
+function updateAffordance(target) {
+  currentTarget = target;
+  const title = label(target);
+  prompt.hidden = !title;
+  if (title && $('prompt-label').textContent !== title) $('prompt-label').textContent = title;
+  reticle.classList.toggle('active', Boolean(target));
+  touchAction.classList.toggle('ready', Boolean(target));
+}
+
+const ROOM_AREAS = ROOMS.map(room => ({ ...roomArea(room), name: room.name + '卧室', id: room.id }));
+const inArea = (x, z, area) => x >= area.x1 && x <= area.x2 && z >= area.z1 && z <= area.z2;
+
+function currentZone() {
+  if (inPool(player.x, player.z)) return '泳池';
+  if (player.z > GARDEN.z1 + .14) return '花园';
+  if (player.z > ENTRY - .14) return '暖灯客厅';
+  return ROOM_AREAS.find(area => inArea(player.x, player.z, area))?.name || '学科走廊';
+}
+
+function drawMap(world, zone) {
+  const w = map.canvas.width, h = map.canvas.height;
+  const mx = x => 160 + x * 8.4, my = z => 7 + (z - HALL.back) * 4.84;
+  map.clearRect(0, 0, w, h);
+  function area(x1, x2, z1, z2, fill, outline) {
+    map.fillStyle = fill;
+    map.strokeStyle = outline;
+    map.fillRect(mx(x1), my(z1), mx(x2) - mx(x1), my(z2) - my(z1));
+    map.strokeRect(mx(x1), my(z1), mx(x2) - mx(x1), my(z2) - my(z1));
+  }
+  map.lineWidth = 2;
+  map.font = '14px "Microsoft YaHei", sans-serif';
+  map.textAlign = 'center';
+  area(GARDEN.x1, GARDEN.x2, GARDEN.z1, GARDEN.z2, '#596346', '#82845a');
+  area(POOL.x1, POOL.x2, POOL.z1, POOL.z2, '#4a7b81', '#a0b2a0');
+  area(LOBBY.x1, LOBBY.x2, ENTRY, LOBBY.z2, '#563926', '#9b724d');
+  area(-HALL.half, HALL.half, HALL.back, ENTRY, '#584130', '#ad855d');
+  for (const [i, { x1, x2, z1, z2 }] of ROOM_AREAS.entries()) {
+    const { short, accent } = ROOMS[i];
+    area(x1, x2, z1, z2, '#' + accent + '36', '#' + accent + '9d');
+    map.fillStyle = '#' + accent;
+    map.fillText(short, mx((x1 + x2) / 2), my((z1 + z2) / 2) + 5);
+  }
+  for (const door of world.doors) {
+    if (door.project) continue;
+    const [x, z] = door.center;
+    map.fillStyle = door.open ? '#b29159' : '#d5ad73';
+    if (z > 0) map.fillRect(mx(x) - 6, my(z) - 1, 12, 2);
+    else map.fillRect(mx(x) - 1, my(z) - 4, 2, 8);
+  }
+  map.fillStyle = '#a78057';
+  map.fillText('客厅', mx(0), my(1.08));
+  map.fillStyle = '#c6d5a0';
+  map.fillText('花园', mx(-5.3), my(19.1));
+  const x = mx(player.x), y = my(player.z);
+  map.save();
+  map.translate(x, y);
+  map.rotate(player.yaw);
+  map.fillStyle = '#ffcb82';
+  map.strokeStyle = '#241713';
+  map.lineWidth = 2;
+  map.beginPath();
+  map.moveTo(0, -8);
+  map.lineTo(5.3, 4.4);
+  map.lineTo(0, 2.5);
+  map.lineTo(-5.3, 4.4);
+  map.closePath();
+  map.fill();
+  map.stroke();
+  map.restore();
+  if (zone !== previousRoom) {
+    $('location').textContent = zone;
+    previousRoom = zone;
+  }
+}
+
+function enableBirds() {
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (!Audio) return;
+  try {
+    birdsAudio ||= new Audio();
+    if (birdsAudio.state === 'suspended') birdsAudio.resume().catch(() => {});
+  } catch {
+    // The outdoor scene also works on browsers that disable audio.
+  }
+}
+
+function birdSong(time) {
+  if (time < nextChirp || birdsAudio?.state !== 'running') return;
+  nextChirp = time + 3900 + Math.random() * 1600;
+  for (const [offset, from, to] of [[0, 2380, 3510], [.13, 3100, 2330], [.24, 2580, 3020]]) {
+    const start = birdsAudio.currentTime + offset;
+    const voice = birdsAudio.createOscillator(), gain = birdsAudio.createGain();
+    voice.frequency.setValueAtTime(from, start);
+    voice.frequency.exponentialRampToValueAtTime(to, start + .085);
+    gain.gain.setValueAtTime(.0001, start);
+    gain.gain.exponentialRampToValueAtTime(.026, start + .018);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + .11);
+    voice.connect(gain).connect(birdsAudio.destination);
+    voice.start(start);
+    voice.stop(start + .12);
+  }
+}
+
+function updateStick(event) {
+  const pos = stick.getBoundingClientRect();
+  const range = pos.width * .31;
+  const x = event.clientX - (pos.left + pos.width / 2), y = event.clientY - (pos.top + pos.height / 2);
+  const length = Math.max(range, Math.hypot(x, y));
+  joystick = [x / length, y / length];
+  $('thumb').style.transform = `translate(${joystick[0] * range}px, ${joystick[1] * range}px)`;
+}
+
+function stopStick() {
+  stickPointer = null;
+  joystick = [0, 0];
+  $('thumb').style.transform = '';
+}
+
+function wireInput(world) {
+  capture.addEventListener('click', requestLook);
+  stand.addEventListener('click', resetSeat);
+  document.addEventListener('pointerlockchange', () => {
+    capture.hidden = isLocked() || dragMode;
+    if (!isLocked()) keys.clear();
+  });
+  document.addEventListener('keydown', event => {
+    if (panel.open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === 'Escape' && isLocked()) document.exitPointerLock();
+    if (sitting) {
+      if (sitting.settled && !sitting.view && event.code === 'KeyE' && !event.repeat) resetSeat();
+      return;
+    }
+    if (movementKeys.has(event.code)) {
+      keys.add(event.code);
+      event.preventDefault();
+    }
+    if (event.code === 'KeyE' && !event.repeat) activate(findTarget(world, sight()));
+  });
+  document.addEventListener('keyup', event => keys.delete(event.code));
+  window.addEventListener('blur', () => { keys.clear(); stopStick(); drag = null; });
+  document.addEventListener('mousemove', event => {
+    if (isLocked() && !panel.open) turn(event.movementX, event.movementY, .0024);
+  });
+  canvas.addEventListener('pointerdown', event => {
+    if (panel.open || event.button !== 0 || isLocked() || drag) return;
+    if (event.pointerType === 'touch' && !touchMode) setTouchMode(true);
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, travel: 0 };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!drag || drag.id !== event.pointerId || isLocked()) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    drag.travel += Math.hypot(dx, dy);
+    if (drag.travel > 5) turn(dx, dy, event.pointerType === 'touch' ? .0062 : .004);
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  canvas.addEventListener('pointerup', event => {
+    if (isLocked() && event.button === 0) {
+      activate(findTarget(world, sight()));
+      return;
+    }
+    if (!drag || drag.id !== event.pointerId) return;
+    const tap = drag.travel < 8;
+    drag = null;
+    if (!tap) {
+      if (!touchMode) { dragMode = true; capture.hidden = true; }
+      return;
+    }
+    if (sitting) {
+      requestLook();
+      return;
+    }
+    const target = findTarget(world, sight(event.clientX, event.clientY));
+    if (touchMode || dragMode || target) activate(target);
+    else requestLook();
+  });
+  canvas.addEventListener('pointercancel', () => { drag = null; });
+  canvas.addEventListener('lostpointercapture', () => { drag = null; });
+  stick.addEventListener('pointerdown', event => {
+    if (stickPointer !== null) return;
+    stickPointer = event.pointerId;
+    stick.setPointerCapture(event.pointerId);
+    updateStick(event);
+  });
+  stick.addEventListener('pointermove', event => { if (event.pointerId === stickPointer) updateStick(event); });
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    stick.addEventListener(name, event => { if (event.pointerId === stickPointer) stopStick(); });
+  }
+  touchAction.addEventListener('click', () => {
+    if (currentTarget) activate(currentTarget);
+    else announce('走近门或书桌，并把准星对准它。');
+  });
+  window.addEventListener('resize', () => { redraw = true; });
+  window.addEventListener('pageshow', () => {
+    if (sitting?.view) resetSeat();
+  });
+}
+
+async function boot() {
+  const { canvas: artwork, tiles } = await makeArtwork(ROOMS, PROJECTS);
+  const renderer = createRenderer(canvas, artwork);
+  const world = buildWorld(ROOMS, PROJECTS, tiles);
+  const house = renderer.upload(world.geom);
+  const doors = world.doors.map(door => renderer.upload(door.geometry));
+  const fire = world.flames.map(geometry => renderer.upload(geometry));
+  const flying = world.birds.map(geometry => renderer.upload(geometry));
+  const fireLight = world.lights[2];
+  const intensity = [...fireLight.color];
+  let previous = 0, lastFlame = -1, lastGardenFrame = 0;
+  wireInput(world);
+  loadResources().then(index => {
+    resourceIndex = index.rooms;
+    projectIndex = index.projects;
+  });
+
+  function frame(time) {
+    const delta = Math.min((time - (previous || time)) / 1000, .16);
+    previous = time;
+    move(world, delta);
+    const standing = inPool(player.x, player.z) ? EYE_HEIGHT - .63 : EYE_HEIGHT;
+    if (!sitting && Math.abs(eyeHeight - standing) > .006) {
+      eyeHeight += (standing - eyeHeight) * Math.min(1, delta * 8);
+      redraw = true;
+    }
+    if (sitting && !sitting.settled) {
+      const progress = clamp((time - sitting.start) / sitting.duration, 0, 1);
+      const blend = progress * progress * (3 - 2 * progress);
+      const { from, to, angle, fromHeight } = sitting;
+      player.x = from.x + (to.x - from.x) * blend;
+      player.z = from.z + (to.z - from.z) * blend;
+      player.yaw = from.yaw + angle * blend;
+      player.pitch = from.pitch + (to.pitch - from.pitch) * blend;
+      eyeHeight = fromHeight + (to.height - fromHeight) * blend;
+      redraw = true;
+      if (progress === 1) {
+        sitting.settled = true;
+        if (sitting.view) {
+          window.location.assign(spaceRoomUrl(sitting.view));
+        } else {
+          stand.hidden = false;
+        }
+      }
+    }
+    for (const door of world.doors) {
+      const from = door.angle, to = door.open ? FULL_SWING : 0;
+      door.angle += clamp(to - from, -delta * 4.6, delta * 4.6);
+      if (door.angle !== from) {
+        if (hitsDoor(player.x, player.z, door)) door.angle = from;
+        redraw = true;
+      }
+    }
+    const zone = currentZone();
+    const outside = player.z >= LOBBY.z2 - .3;
+    const flame = Math.floor(time / 155) % fire.length;
+    if (redraw || (!panel.open && (outside ? time - lastGardenFrame > 33 : zone === '暖灯客厅' && flame !== lastFlame))) {
+      fireLight.color = intensity.map(value => value * (1 + .08 * Math.sin(flame * 2 + .3)));
+      const distance = ({ position: [x, ,z] }) => (x - player.x) ** 2 + (z - player.z) ** 2;
+      const lights = [world.lights[0], ...world.lights.slice(1).sort((a, b) => distance(a) - distance(b)).slice(0, 7)];
+      renderer.begin(origin(), player.yaw, player.pitch, lights, world.shadows, time);
+      renderer.draw(house);
+      world.doors.forEach((door, i) => renderer.draw(doors[i], door.hinge, door.base + door.angle));
+      renderer.draw(fire[flame]);
+      if (outside) {
+        for (let bird = 0; bird < 3; bird++) {
+          const t = time * .00032 + bird * 1.74;
+          renderer.draw(flying[Math.floor(time / 156 + bird) % 2],
+            [6.9 * Math.cos(t), 4.31 + Math.sin(t * 1.7 + bird) * .56, 18.3 + 5.5 * Math.sin(t)],
+            Math.atan2(-6.9 * Math.sin(t), 5.5 * Math.cos(t)));
+        }
+        if (zone === '花园' || zone === '泳池') birdSong(time);
+        lastGardenFrame = time;
+      }
+      drawMap(world, zone);
+      updateAffordance(sitting ? null : findTarget(world, sight()));
+      lastFlame = flame;
+      redraw = false;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+boot().catch(error => {
+  console.error(error);
+  capture.hidden = true;
+  reticle.hidden = true;
+  announce('小屋启动失败。请用支持 WebGL 2 的浏览器重新打开。');
+  clearTimeout(noticeTimer);
+});

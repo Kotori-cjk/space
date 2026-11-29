@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Colorful Seika</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <a href="../">打开 Colorful Seika</a>
+  <script type="module">
+    import { spaceRoomUrl } from '../site-config.js?v=house-1';
+    location.replace(spaceRoomUrl(new URLSearchParams(location.search).get('room')));
+  </script>
+</body>
+</html>
