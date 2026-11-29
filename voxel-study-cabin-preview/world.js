@@ -33,6 +33,11 @@ export function buildWorld(rooms, projects, tiles) {
     return volume;
   }
 
+  function floor(x, z, w, d, color, kind) {
+    box(x, -.103, z, w, .20, d, color, kind);
+    return bounds(x, -.2, z, w, .4, d);
+  }
+
   function light(x, y, z, radius, color) {
     lights.push({ position: [x, y, z], radius, color });
   }
@@ -334,7 +339,7 @@ export function buildWorld(rooms, projects, tiles) {
 
   const lobbyDepth = LOBBY.z2 - ENTRY;
   const lobbyCenter = (LOBBY.z2 + ENTRY) / 2;
-  box(0, -.103, lobbyCenter, 16.15, .20, lobbyDepth, '835135', 5);
+  floor(0, lobbyCenter, 16.15, lobbyDepth, '835135', 5);
   box(0, 4.63, lobbyCenter, 16.2, .2, lobbyDepth + .19, '553b31', 1);
   const exitX = 4.40, halfDoor = DOOR_WIDTH / 2;
   wallX(-8.12, exitX - halfDoor, LOBBY.z2, '9b714e');
@@ -603,6 +608,9 @@ export function buildWorld(rooms, projects, tiles) {
   }
   box(0, .09, LOBBY.z2 + .23, 16.17, .16, .37, '8a7161', 3);
   box(exitX, .025, LOBBY.z2 + .35, 2.95, .11, .69, 'ac926b', 3);
-  const birds = buildGarden(geom, tiles, solid);
-  return { geom, hit, actions, doors, lights, shadows, flames, birds };
+  const garden = buildGarden(geom, tiles, solid, light, shadows);
+  const gardenFloor = floor(0, (garden.bounds.z1 + garden.bounds.z2) / 2,
+    garden.bounds.x2 - garden.bounds.x1, garden.bounds.z2 - garden.bounds.z1, '829970', 3);
+  hit.push(gardenFloor);
+  return { geom, hit, actions, doors, lights, shadows, flames, ...garden };
 }

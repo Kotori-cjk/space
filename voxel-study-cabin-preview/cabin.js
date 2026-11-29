@@ -14,6 +14,7 @@ const map = $('map').getContext('2d');
 const coarsePointer = matchMedia('(pointer: coarse)');
 const keys = new Set();
 const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
+const JUMP_HEIGHT = 1.16, GRAVITY = 10.5;
 const player = { ...SPAWN };
 const EYE_HEIGHT = 1.69, RADIUS = .265, REACH = 3.12;
 const FULL_SWING = Math.PI * .51;
@@ -25,6 +26,8 @@ let joystick = [0, 0], currentTarget = null, resourceIndex = new Map(), noticeTi
 let projectIndex = new Map(PROJECTS.map(project => [project.id, project.fallback]));
 let redraw = true, previousRoom, taskSnapshot = null, sitting = null, eyeHeight = EYE_HEIGHT;
 let birdsAudio, nextChirp = 0;
+let jumpY = 0, jumpVelocity = 0, jumpQueued = false;
+let groundedHeight = EYE_HEIGHT;
 
 function setTouchMode(active) {
   touchMode = active;
@@ -150,8 +153,8 @@ function paragraph(text) {
 $('help').addEventListener('click', () => showPanel('操作指南', '在小屋里走走',
   '从壁炉旁的拱口进入学科走廊。客厅另一头的大门通往花园与泳池。',
   [
-    paragraph('桌面 · 点击场景锁定鼠标，WASD 移动，移动鼠标环视。按 E 或点击交互，按 Esc 释放鼠标。'),
-    paragraph('触屏 · 左侧摇杆移动，拖动场景环视。轻点门或家具，也可以把准星对准它再按「交互」。'),
+    paragraph('桌面 · 点击场景锁定鼠标，WASD 移动，移动鼠标环视。按空格跳跃，按 E 或点击交互，按 Esc 释放鼠标。'),
+    paragraph('触屏 · 左侧摇杆移动，拖动场景环视。点右侧「跳」起跳，轻点门或家具，或把准星对准它再按「交互」。'),
     paragraph('沙发 · 坐在壁炉旁可以环视。按 E 或点「起身」继续走动。'),
     paragraph('书桌 · 点书本或告示牌看资料。坐书桌椅进入 Space 的每日任务或对应学科。')
   ]));
@@ -251,17 +254,37 @@ function hitsDoor(x, z, door) {
 }
 
 function blocked(world, x, z) {
-  if (world.hit.some(({ min, max }) =>
-    min[1] < EYE_HEIGHT && hitsRectangle(x, z, min[0], max[0], min[2], max[2]))) return true;
+  if (world.hit.some(({ min, max, step }) =>
+    min[1] < groundedHeight + jumpY && max[1] > groundedHeight - EYE_HEIGHT + jumpY &&
+    !step && hitsRectangle(x, z, min[0], max[0], min[2], max[2]))) return true;
   return world.doors.some(door => hitsDoor(x, z, door));
 }
 
+function jump(world) {
+  if (panel.open || sitting || jumpY > .001) return;
+  jumpVelocity = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+  redraw = true;
+}
+
 function move(world, delta) {
+  if (jumpQueued) {
+    jumpQueued = false;
+    jump(world);
+  }
+  if (jumpY > 0 || jumpVelocity > 0) {
+    jumpY = Math.max(0, jumpY + jumpVelocity * delta - .5 * GRAVITY * delta * delta);
+    jumpVelocity = jumpY === 0 ? 0 : jumpVelocity - GRAVITY * delta;
+    redraw = true;
+  }
   const pressed = (a, b) => keys.has(a) || keys.has(b);
   const forward = Number(pressed('KeyW', 'ArrowUp')) - Number(pressed('KeyS', 'ArrowDown')) - joystick[1];
   const lateral = Number(pressed('KeyD', 'ArrowRight')) - Number(pressed('KeyA', 'ArrowLeft')) + joystick[0];
   const magnitude = Math.hypot(forward, lateral);
-  if (!magnitude || panel.open || sitting) return;
+  if ((!magnitude && jumpY === 0) || panel.open || sitting) return;
+  if (!magnitude) {
+    redraw = true;
+    return;
+  }
   const c = Math.cos(player.yaw), s = Math.sin(player.yaw);
   const scale = delta * (inPool(player.x, player.z) ? 2.25 : 3.7) / Math.max(1, magnitude);
   const dx = (s * forward + c * lateral) * scale, dz = (-c * forward + s * lateral) * scale;
@@ -342,7 +365,7 @@ const ROOM_AREAS = ROOMS.map(room => ({ ...roomArea(room), name: room.name + '�
 const inArea = (x, z, area) => x >= area.x1 && x <= area.x2 && z >= area.z1 && z <= area.z2;
 
 function currentZone() {
-  if (inPool(player.x, player.z)) return '泳池';
+  if (inPool(player.x, player.z)) return '池塘';
   if (player.z > GARDEN.z1 + .14) return '花园';
   if (player.z > ENTRY - .14) return '暖灯客厅';
   return ROOM_AREAS.find(area => inArea(player.x, player.z, area))?.name || '学科走廊';
@@ -461,6 +484,10 @@ function wireInput(world) {
       if (sitting.settled && !sitting.view && event.code === 'KeyE' && !event.repeat) resetSeat();
       return;
     }
+    if ((event.code === 'Space' || event.code === 'KeyJ') && !event.repeat) {
+      jumpQueued = true;
+      event.preventDefault();
+    }
     if (movementKeys.has(event.code)) {
       keys.add(event.code);
       event.preventDefault();
@@ -522,6 +549,10 @@ function wireInput(world) {
     if (currentTarget) activate(currentTarget);
     else announce('走近门或书桌，并把准星对准它。');
   });
+  $('touch-jump').addEventListener('pointerdown', event => {
+    event.preventDefault();
+    jump(world);
+  });
   window.addEventListener('resize', () => { redraw = true; });
   window.addEventListener('pageshow', () => {
     if (sitting?.view) resetSeat();
@@ -536,6 +567,8 @@ async function boot() {
   const doors = world.doors.map(door => renderer.upload(door.geometry));
   const fire = world.flames.map(geometry => renderer.upload(geometry));
   const flying = world.birds.map(geometry => renderer.upload(geometry));
+  const koi = world.koi.map(pair => pair.map(geometry => renderer.upload(geometry)));
+  const petals = renderer.upload(world.petals);
   const fireLight = world.lights[2];
   const intensity = [...fireLight.color];
   let previous = 0, lastFlame = -1, lastGardenFrame = 0;
@@ -549,9 +582,11 @@ async function boot() {
     const delta = Math.min((time - (previous || time)) / 1000, .16);
     previous = time;
     move(world, delta);
-    const standing = inPool(player.x, player.z) ? EYE_HEIGHT - .63 : EYE_HEIGHT;
+    const ground = inPool(player.x, player.z) && jumpY < .08 ? EYE_HEIGHT - .63 : EYE_HEIGHT;
+    groundedHeight += (ground - groundedHeight) * Math.min(1, delta * 8);
+    const standing = groundedHeight + jumpY;
     if (!sitting && Math.abs(eyeHeight - standing) > .006) {
-      eyeHeight += (standing - eyeHeight) * Math.min(1, delta * 8);
+      eyeHeight += (standing - eyeHeight) * Math.min(1, delta * 14);
       redraw = true;
     }
     if (sitting && !sitting.settled) {
@@ -588,7 +623,12 @@ async function boot() {
       fireLight.color = intensity.map(value => value * (1 + .08 * Math.sin(flame * 2 + .3)));
       const distance = ({ position: [x, ,z] }) => (x - player.x) ** 2 + (z - player.z) ** 2;
       const lights = [world.lights[0], ...world.lights.slice(1).sort((a, b) => distance(a) - distance(b)).slice(0, 7)];
-      renderer.begin(origin(), player.yaw, player.pitch, lights, world.shadows, time);
+      const shadows = world.shadows.slice().sort((a, b) => {
+        const center = volume => [(volume.min[0] + volume.max[0]) / 2, (volume.min[2] + volume.max[2]) / 2];
+        const [ax, az] = center(a), [bx, bz] = center(b);
+        return (ax - player.x) ** 2 + (az - player.z) ** 2 - (bx - player.x) ** 2 - (bz - player.z) ** 2;
+      }).slice(0, 12);
+      renderer.begin(origin(), player.yaw, player.pitch, lights, shadows, time);
       renderer.draw(house);
       world.doors.forEach((door, i) => renderer.draw(doors[i], door.hinge, door.base + door.angle));
       renderer.draw(fire[flame]);
@@ -598,6 +638,17 @@ async function boot() {
           renderer.draw(flying[Math.floor(time / 156 + bird) % 2],
             [6.9 * Math.cos(t), 4.31 + Math.sin(t * 1.7 + bird) * .56, 18.3 + 5.5 * Math.sin(t)],
             Math.atan2(-6.9 * Math.sin(t), 5.5 * Math.cos(t)));
+        }
+        for (let fish = 0; fish < koi.length; fish++) {
+          const t = time * (.00047 + fish * .00006) + fish * 2.1;
+          const x = 4.15 + fish * 2.17 + Math.sin(t) * 1.22;
+          const z = 17.4 + fish * 2.12 + Math.cos(t * .81) * .75;
+          renderer.draw(koi[fish][Math.floor(time / 230 + fish) % 2], [x, -.025, z], Math.sin(t) * .72);
+        }
+        for (let petal = 0; petal < 5; petal++) {
+          const t = time * .00017 + petal * 1.31;
+          renderer.draw(petals, [Math.sin(t * .7 + petal) * 5, .55 + (1 + Math.sin(t * 1.8)) * 1.55,
+            16 + ((time * .0012 + petal * 5) % 23)], t);
         }
         if (zone === '花园' || zone === '泳池') birdSong(time);
         lastGardenFrame = time;

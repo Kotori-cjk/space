@@ -270,7 +270,7 @@ export function createRenderer(canvas, artwork) {
       canvas.height = height;
     }
     const aspect = width / height, f = 1 / Math.tan(fieldOfView(aspect) / 2);
-    const near = .045, far = 54;
+    const near = .045, far = 78;
     gl.viewport(0, 0, width, height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix4fv(uniforms.projection, false, [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0,
