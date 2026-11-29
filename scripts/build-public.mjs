@@ -14,6 +14,7 @@ const paths = [
   'theme/seika.css', 'theme/seika.js', 'theme/avatar.webp', 'theme/banner.webp',
   'theme/book-room/folio.css', 'theme/book-room/folio.js', 'theme/book-room/vines.js',
   'theme/book-room/album-ivory.webp', 'theme/book-room/album-quill.webp',
+  'theme/book-room/house-spread.webp',
   'theme/book-room/vendor/openpageflip.css', 'theme/book-room/vendor/openpageflip.js',
   'theme/book-room/vendor/openpageflip.LICENSE.txt', 'theme/book-room/vendor/lindenmayer.js',
   'theme/book-room/vendor/lindenmayer.LICENSE.txt',

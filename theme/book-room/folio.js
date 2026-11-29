@@ -10,6 +10,7 @@
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const animationsOn = () => !motion.matches && root.dataset.seikaMotion !== 'off';
   const houseHref = window.SPACE_PUBLIC === true ? 'house/' : 'voxel-study-cabin-preview/';
+  const houseArtUrl = new URL('house-spread.webp', document.currentScript.src).href;
   const quillLink = `<a class="folio-quill" href="${houseHref}" aria-label="进入像素学习小屋"></a>`;
 
   const room = document.createElement('section');
@@ -160,7 +161,16 @@
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       if (houseEntry) return;
-      const sway = animationsOn()
+      const animate = animationsOn();
+      let artwork;
+      if (animate && window.OpenPageFlip) {
+        const image = new Image();
+        image.className = 'folio-photo-print';
+        image.alt = '';
+        image.src = houseArtUrl;
+        artwork = image.decode().then(() => image, () => null);
+      }
+      const sway = animate
         ? quill.animate([
           { transform: 'rotate(0deg)' },
           { transform: 'rotate(-16deg) translateY(-3px)', offset: .23 },
@@ -172,8 +182,9 @@
       const entry = { sway };
       houseEntry = entry;
       await sway.finished.catch(() => {});
+      const image = animationsOn() ? await artwork : null;
       if (houseEntry !== entry) return;
-      if (animationsOn() && window.OpenPageFlip) await openHouseBook(entry);
+      if (image && animationsOn()) await openHouseBook(entry, image);
       if (houseEntry === entry) location.assign(quill.href);
     });
   }
@@ -533,13 +544,18 @@
     return [cover, left, right, back].map(frame => ({ frame }));
   }
 
-  async function openHouseBook(entry) {
+  async function openHouseBook(entry, image) {
     const opening = document.createElement('div');
     opening.className = 'folio-house-opening';
     opening.setAttribute('aria-hidden', 'true');
     const spread = document.createElement('div');
     spread.className = 'folio-house-spread';
-    const pages = Array.from(photo.children, page => page.cloneNode(true));
+    const pages = ['left', 'right'].map(side => {
+      const page = document.createElement('div');
+      page.className = `folio-album-leaf folio-album-${side}`;
+      page.append(image.cloneNode());
+      return page;
+    });
     spread.append(...pages);
     opening.append(spread);
     const sequence = albumPages(...pages.map(page => page.cloneNode(true)));
