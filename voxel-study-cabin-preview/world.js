@@ -609,8 +609,7 @@ export function buildWorld(rooms, projects, tiles) {
   box(0, .09, LOBBY.z2 + .23, 16.17, .16, .37, '8a7161', 3);
   box(exitX, .025, LOBBY.z2 + .35, 2.95, .11, .69, 'ac926b', 3);
   const garden = buildGarden(geom, tiles, solid, light, shadows);
-  const gardenFloor = floor(0, (garden.bounds.z1 + garden.bounds.z2) / 2,
-    garden.bounds.x2 - garden.bounds.x1, garden.bounds.z2 - garden.bounds.z1, '829970', 3);
-  hit.push(gardenFloor);
+  box(0, -.103, (garden.bounds.z1 + garden.bounds.z2) / 2,
+    garden.bounds.x2 - garden.bounds.x1, .20, garden.bounds.z2 - garden.bounds.z1, '829970', 3);
   return { geom, hit, actions, doors, lights, shadows, flames, gardenBounds: garden.bounds, ...garden };
 }
