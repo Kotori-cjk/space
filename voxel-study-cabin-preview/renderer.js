@@ -113,9 +113,13 @@ void main() {
       float crest = .5 + .25 * swellA + .25 * swellB;
       vec3 ocean = mix(vec3(.035,.22,.34), vec3(.10,.48,.59), smoothstep(-.8,.8, crest));
       vec3 skyReflection = vec3(.31,.68,.91);
-      base = mix(base, ocean, .74);
-      base = mix(base, skyReflection, .12 + fresnel * .61);
-      base += vec3(.82,.91,.96) * sunGlint * 1.25 + vec3(.36,.57,.67) * broadGlint * .17;
+      float flowA = dot(worldUV, vec2(.44, .9)) * 2.5 + clock * 3.6;
+      float flowB = dot(worldUV, vec2(-.83, .55)) * 3.1 - clock * 2.7;
+      float streak = smoothstep(.45, .94, sin(flowA + sin(flowB * .36) * 2.4));
+      float foam = smoothstep(.66, .91, swellA * .56 + swellB * .44);
+      base = mix(ocean, skyReflection, .08 + fresnel * .32);
+      base = mix(base, vec3(.56,.86,.91), streak * .78 + foam * .24);
+      base += vec3(.9,.98,1.) * sunGlint * 2.1 + vec3(.5,.73,.82) * broadGlint * .38;
     }
   } else if (kind == 9) {
     float field = mod(floor(point.x * 2.5) + floor(point.z * 2.5), 2.);

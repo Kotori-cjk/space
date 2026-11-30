@@ -1,7 +1,7 @@
 import { randomFrom } from './art.js?v=sakura-1';
 import { Geometry } from './renderer.js?v=sakura-1';
 
-export const GARDEN = { x1: -40, x2: 40, z1: 6.8, z2: 64 };
+export const GARDEN = { x1: -40, x2: 40, z1: 6.8, z2: 54 };
 export const POND_FLOOR = -.66;
 export const POND = [
   { x1: 4.0, x2: 10.8, z1: 14.7, z2: 16 },
@@ -43,18 +43,17 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     const w = (x2 - x1) / cols, d = (z2 - z1) / rows;
     for (let ix = 0; ix < cols; ix++) for (let iz = 0; iz < rows; iz++) {
       const x = x1 + (ix + .5) * w, z = z1 + (iz + .5) * d;
-      geom.rug(x, 0, z, w, d, tiles.grass,
-        pick(['aebe84', 'a3b477', 'b5c991', 'c0c996', 'adb982']));
+      geom.rug(x, 0, z, w, d, undefined,
+        pick(['899775', '8f9b76', '96a27b', '9daa82', 'aab38a', '8d9670']), 3);
       block(x, -.02, z, w, .04, d, undefined, 3, true);
     }
   }
 
-  turf(GARDEN.x1, GARDEN.x2, GARDEN.z1 - .05, GARDEN.z2 + .3);
-  for (const sign of [-1, 1]) geom.rug(sign * 38.7, .008, 35.4, 2.5, 57.2, tiles.grass, 'c2b990', 3);
-  geom.rug(0, .008, 62.65, 77.4, 2.7, tiles.grass, 'c2b990', 3);
+  turf(GARDEN.x1, GARDEN.x2, GARDEN.z1 - .05, POND[0].z1);
+  turf(GARDEN.x1, GARDEN.x2, POND.at(-1).z2, GARDEN.z2 + .3);
   for (const { x1, x2, z1, z2 } of POND) {
-    turf(-25.25, x1, z1, z2);
-    turf(x2, 25.25, z1, z2);
+    turf(GARDEN.x1, x1, z1, z2);
+    turf(x2, GARDEN.x2, z1, z2);
     const w = x2 - x1, d = z2 - z1, cols = Math.ceil(w / 1.35);
     box((x1 + x2) / 2, POND_FLOOR - .08, (z1 + z2) / 2, w, .16, d, '4f796e', 3);
     for (let i = 0; i < cols; i++) {
@@ -114,14 +113,14 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
         for (const side of [-1, 1]) {
           const shift = width * .249 * side + (noise() - .5) * .11;
           box(x + Math.cos(angle) * shift, .016 + noise() * .005, z - Math.sin(angle) * shift,
-            width * (.43 + noise() * .047), .046, length / rows * (.83 + noise() * .09),
+            width * (.54 + noise() * .025), .046, length / rows * 1.04,
             pick(['c4b998', 'b8ae92', 'dbccad', 'c5bfaa', 'b6b5a4']), 3, 0, angle + (noise() - .5) * .13);
         }
       }
     }
   }
 
-  path([[4.4, 7], [4.4, 11.1], [4.9, 13.4], [5.45, 14.6]], 2.15);
+  path([[0, 7], [0, 11.1], [2.7, 13.1], [5.45, 14.6]], 2.15);
   path([[4.35, 12.5], [.3, 14.3], [-.8, 19.4], [.2, 23.9], [2.6, 26.35], [3.54, 26.38]]);
   path([[4.85, 13.65], [5.45, 14.6]], 1.8);
   path([[3.54, 26.38], [3.1, 27], [2.55, 27.85], [2.25, 28.5], [.9, 29.7], [-3.6, 32.4]]);
@@ -185,7 +184,7 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     box(x, 3.06, z, 4.32, .15, .61, TIMBER);
     roof(x, 3.23, z, 4.92, 1.87);
   }
-  gate(4.4, 10.91);
+  gate(0, 10.91);
 
   function stream() {
     const flow = new Geometry();
@@ -235,7 +234,9 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   }
   viewingPavilion();
 
-  geom.rug(0, -.19, 240, 2500, 2000, tiles.water, '527f8e', 10);
+  geom.rug(0, -.19, 1254, 2400, 2400, tiles.water, '527f8e', 10);
+  geom.rug(-1040, -.19, -473, 2000, 1054, tiles.water, '527f8e', 10);
+  geom.rug(1040, -.19, -473, 2000, 1054, tiles.water, '527f8e', 10);
 
   for (const [x, z, color] of [[-21.9, 18, 'b67554'], [-22.1, 34, '9d6854'], [21.9, 20, 'b57955'], [22, 37, '927054']]) {
     box(x, .18, z, 3.5, .36, 1.08, color, 3);
@@ -258,12 +259,12 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     for (let i = 0; i < count; i++) {
       const t = (i + .5) / count, x = BRIDGE.x1 + length * t;
       const top = .095 + .72 * Math.sin(Math.PI * t);
-      block(x, top - .073, z, length / count + .012, .146, depth, i % 3 ? 'a68a65' : 'c0a07a', 1, true);
+      block(x, top - .073, z, length / count + .012, .146, depth + .24, i % 3 ? 'a68a65' : 'c0a07a', 1, true);
       for (const side of [-1, 1]) {
         const zz = z + side * (depth * .5 + .075);
         for (const dy of [.15, .64]) box(x, top + dy, zz, length / count + .045, .105, .105, dy > .4 ? RAIL : TIMBER);
         if (!(i % 5)) {
-          block(x, top + .39, zz, .14, .84, .13, RAIL, 1);
+          box(x, top + .39, zz, .14, .84, .13, RAIL);
           box(x, top + .83, zz, .191, .065, .177, EDGE);
         }
       }
@@ -411,26 +412,6 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   bamboo(-15.61, 13.28, 16);
   bamboo(-10.33, 36.72, 17);
   bamboo(15.73, 36.01, 17);
-
-  for (let i = 0; i < 32; i++) {
-    const x = -42 + i * 2.7, z = 56.1 + noise() * 7.2;
-    tree(x, z, 1.14 + noise() * 1.53, i % 8 === 3, true);
-  }
-  for (let i = 0; i < 16; i++) for (const sign of [-1, 1]) {
-    tree(sign * (28.5 + noise() * 4.5), 8 + i * 3.2, 1.25 + noise() * 1.13, i % 6 === 2, true);
-  }
-  box(0, -.35, 60, 100, .55, 13, '849d75', 3);
-  for (const sign of [-1, 1]) box(sign * 35.8, -.38, 31, 15, .57, 49, '829970', 3);
-  for (const [x, z, w, h, color] of [
-    [-35, 72, 30, 11.7, '8b9f9c'], [7, 77, 38, 13.3, '99a8a9'], [39, 67, 28, 11.5, '829995'], [-7, 66, 21, 8.45, '859b92']
-  ]) {
-    for (let layer = 0; layer < 8; layer++) box(x - layer * w * .015, h * (layer + .5) / 8 - 1.2, z,
-      w * (1 - layer * .106), h / 8 + .04, 6.4 - layer * .29, color, 3);
-  }
-  for (const [x, y, z, w] of [[15, 12, 64, 16], [-28, 11.1, 51, 15], [33, 10.7, 44, 12], [-8, 14.2, 68, 13]]) {
-    box(x, y, z, w, .36, 1.68, 'f6e5d3', 0, .24);
-    box(x - w * .18, y + .27, z - .2, w * .46, .27, 1.31, 'fff1de', 0, .27);
-  }
 
   function gardenPlant(x, z) {
     const h = .19 + noise() * .49, color = pick(MOSS);

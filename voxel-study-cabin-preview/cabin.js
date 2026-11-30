@@ -255,10 +255,11 @@ function hitsDoor(x, z, door) {
 
 function blocked(world, x, z) {
   const head = groundedHeight + EYE_HEIGHT + jumpY;
+  const bottom = groundedHeight + jumpY;
   if (world.hit.some(({ min, max, step }) => {
     if (!hitsRectangle(x, z, min[0], max[0], min[2], max[2])) return false;
     if (step) return false;
-    return min[1] < head && max[1] > groundedHeight + jumpY;
+    return min[1] < head && max[1] > bottom + .035;
   })) return true;
   return world.doors.some(door => hitsDoor(x, z, door));
 }
@@ -326,13 +327,16 @@ function move(world, delta) {
   const steps = Math.ceil(Math.hypot(dx, dz) / .13);
   for (let step = 0; step < steps; step++) {
     const nextX = player.x + dx / steps, nextZ = player.z + dz / steps;
-    const candidateGround = surfaceAt(world, nextX, nextZ, groundedHeight + JUMP_HEIGHT);
+    const candidateGround = surfaceAt(world, nextX, nextZ, groundedHeight + .48);
     const canStep = jumpY > .01 || candidateGround <= groundedHeight + .48;
     if (canStep && !blocked(world, nextX, player.z)) player.x = nextX;
-    const candidateZGround = surfaceAt(world, player.x, nextZ, groundedHeight + JUMP_HEIGHT);
+    const candidateZGround = surfaceAt(world, player.x, nextZ, groundedHeight + .48);
     const canStepZ = jumpY > .01 || candidateZGround <= groundedHeight + .48;
     if (canStepZ && !blocked(world, player.x, nextZ)) player.z = nextZ;
-    if (jumpY === 0) groundedHeight = surfaceAt(world, player.x, player.z, groundedHeight + .48);
+    if (jumpY === 0) {
+      const surface = surfaceAt(world, player.x, player.z, groundedHeight + .48);
+      groundedHeight = surface;
+    }
   }
   redraw = true;
 }
@@ -653,6 +657,9 @@ async function boot() {
       }
     }
     for (const door of world.doors) {
+      if (door.into === '花园与泳池' && Math.hypot(player.x - door.center[0], player.z - door.center[1]) < 2.35) {
+        door.open = true;
+      }
       const from = door.angle, to = door.open ? FULL_SWING : 0;
       door.angle += clamp(to - from, -delta * 4.6, delta * 4.6);
       if (door.angle !== from) {
@@ -662,8 +669,9 @@ async function boot() {
     }
     const zone = currentZone();
     const outside = player.z >= LOBBY.z2 - .3;
+    const openSky = player.z > GARDEN.z1 + 1.2 || player.x < GARDEN.x1 || player.x > GARDEN.x2;
     const flame = Math.floor(time / 155) % fire.length;
-    if (redraw || (!panel.open && (outside ? time - lastGardenFrame > 33 : zone === '暖灯客厅' && flame !== lastFlame))) {
+    if (redraw || (!panel.open && (openSky ? time - lastGardenFrame > 33 : zone === '暖灯客厅' && flame !== lastFlame))) {
       fireLight.color = intensity.map(value => value * (1 + .08 * Math.sin(flame * 2 + .3)));
       const distance = ({ position: [x, ,z] }) => (x - player.x) ** 2 + (z - player.z) ** 2;
       const lights = [world.lights[0], ...world.lights.slice(1).sort((a, b) => distance(a) - distance(b)).slice(0, 7)];
@@ -676,7 +684,7 @@ async function boot() {
       renderer.draw(house);
       world.doors.forEach((door, i) => renderer.draw(doors[i], door.hinge, door.base + door.angle));
       renderer.draw(fire[flame]);
-      if (outside) {
+      if (openSky) {
         for (let cloud = 0; cloud < clouds.length; cloud++) {
           const phase = (time * .00024 + cloud * .173) % 1;
           const x = -42 + phase * 84;

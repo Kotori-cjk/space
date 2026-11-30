@@ -341,7 +341,7 @@ export function buildWorld(rooms, projects, tiles) {
   const lobbyCenter = (LOBBY.z2 + ENTRY) / 2;
   floor(0, lobbyCenter, 16.15, lobbyDepth, '835135', 5);
   box(0, 4.63, lobbyCenter, 16.2, .2, lobbyDepth + .19, '553b31', 1);
-  const exitX = 4.40, halfDoor = DOOR_WIDTH / 2;
+  const exitX = 0, halfDoor = DOOR_WIDTH / 2;
   wallX(-8.12, exitX - halfDoor, LOBBY.z2, '9b714e');
   wallX(exitX + halfDoor, 8.12, LOBBY.z2, '9b714e');
   solid(exitX, 3.64, LOBBY.z2, DOOR_WIDTH, 1.87, .22, '9b714e', 3);
@@ -609,7 +609,5 @@ export function buildWorld(rooms, projects, tiles) {
   box(0, .09, LOBBY.z2 + .23, 16.17, .16, .37, '8a7161', 3);
   box(exitX, .025, LOBBY.z2 + .35, 2.95, .11, .69, 'ac926b', 3);
   const garden = buildGarden(geom, tiles, solid, light, shadows);
-  box(0, -.103, (garden.bounds.z1 + garden.bounds.z2) / 2,
-    garden.bounds.x2 - garden.bounds.x1, .20, garden.bounds.z2 - garden.bounds.z1, '829970', 3);
   return { geom, hit, actions, doors, lights, shadows, flames, gardenBounds: garden.bounds, ...garden };
 }
