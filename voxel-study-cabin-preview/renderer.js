@@ -123,6 +123,11 @@ void main() {
     base *= .85 + .13 * speck + .07 * weave;
   } else if (kind == 3) {
     base *= .86 + .12 * grain(floor(p * 11.)) + .09 * speck;
+    if (point.z < 6.95) {
+      vec2 woodUV = vec2(fract(point.x * .075) * .19, .835 + fract(point.z * .09) * .115);
+      vec3 grainColor = texture(artwork, woodUV).rgb;
+      base = mix(base, base * (grainColor * 1.65 + .16), .34);
+    }
   } else if (kind == 4) {
     base *= .88 + .10 * speck + .09 * grain(floor(p * 8.));
   } else if (kind == 5) {

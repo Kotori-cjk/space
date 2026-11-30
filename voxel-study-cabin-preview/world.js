@@ -51,7 +51,7 @@ export function buildWorld(rooms, projects, tiles) {
     geom.panel(x + Math.sin(angle) * .045, y, z + Math.cos(angle) * .045, w, h, tiles[name], angle, .34);
   }
 
-  function wallX(left, right, z, color, height = 4.55) {
+  function wallX(left, right, z, color, height = 5.55) {
     const w = right - left, x = (left + right) / 2;
     solid(x, height / 2, z, w, height, .22, color, 3);
     for (const [y, h] of [[.18, .31], [1.11, .095], [height - .17, .28]]) {
@@ -59,7 +59,7 @@ export function buildWorld(rooms, projects, tiles) {
     }
   }
 
-  function wallZ(front, back, x, color, height = 4.55) {
+  function wallZ(front, back, x, color, height = 5.55) {
     const d = front - back, z = (front + back) / 2;
     solid(x, height / 2, z, .22, height, d, color, 3);
     for (const [y, h] of [[.18, .31], [1.11, .095], [height - .17, .28]]) {
@@ -339,7 +339,7 @@ export function buildWorld(rooms, projects, tiles) {
   const lobbyDepth = LOBBY.z2 - ENTRY;
   const lobbyCenter = (LOBBY.z2 + ENTRY) / 2;
   floor(0, lobbyCenter, 16.15, lobbyDepth, '835135', 5);
-  box(0, 4.63, lobbyCenter, 16.2, .2, lobbyDepth + .19, '553b31', 1);
+  box(0, 5.63, lobbyCenter, 16.2, .2, lobbyDepth + .19, '553b31', 1);
   const exitX = 0, halfDoor = DOOR_WIDTH / 2;
   wallX(-8.12, exitX - halfDoor, LOBBY.z2, '9b714e');
   wallX(exitX + halfDoor, 8.12, LOBBY.z2, '9b714e');
@@ -347,13 +347,13 @@ export function buildWorld(rooms, projects, tiles) {
   wallZ(LOBBY.z2, ENTRY, -8, '906444');
   wallZ(LOBBY.z2, ENTRY, 8, 'a37855');
 
-  for (let x = -7.8; x < 8; x += .51) box(x, 4.499, lobbyCenter, .026, .052, lobbyDepth - .18, '473023');
+  for (let x = -7.8; x < 8; x += .51) box(x, 5.499, lobbyCenter, .026, .052, lobbyDepth - .18, '473023');
   for (const z of [-5.84, -3.1, -.35, 2.49, 5.67]) {
-    box(0, 4.32, z, 15.8, .26, .30, WOOD.dark);
-    box(0, 4.175, z, 15.8, .045, .25, WOOD.chestnut);
+    box(0, 5.32, z, 15.8, .26, .30, WOOD.dark);
+    box(0, 5.175, z, 15.8, .045, .25, WOOD.chestnut);
     for (const x of [-7.65, 7.65]) {
-      box(x, 4.08, z, .43, .24, .41, WOOD.shade);
-      box(x, 3.93, z, .31, .11, .32, WOOD.chestnut);
+      box(x, 5.08, z, .43, .24, .41, WOOD.shade);
+      box(x, 4.93, z, .31, .11, .32, WOOD.chestnut);
     }
   }
 
@@ -487,7 +487,7 @@ export function buildWorld(rooms, projects, tiles) {
   const hallwayDepth = ENTRY - HALL.back, hallwayZ = (ENTRY + HALL.back) / 2;
   floor(0, hallwayZ, 4.0, hallwayDepth, '80604b', 5);
   box(0, 4.14, hallwayZ, 4.03, .22, hallwayDepth, '554030');
-  wallX(-HALL.half, HALL.half, HALL.back, '947155', 4.11);
+  wallX(-HALL.half, HALL.half, HALL.back, '947155', 5.55);
   windowFrame(0, 2.40, HALL.back + .19, 1.98, 1.55, 0, 'blossoms');
   plant(-1.22, 0, HALL.back + .86, 1.1);
   plant(1.25, 0, HALL.back + .86, .78);
@@ -503,12 +503,12 @@ export function buildWorld(rooms, projects, tiles) {
     let front = ENTRY;
     const x = side * HALL.half;
     for (const room of rooms.filter(item => item.side === side)) {
-      wallZ(front, room.z + halfDoor, x, 'a18366', 4.13);
+      wallZ(front, room.z + halfDoor, x, 'a18366', 5.55);
       solid(x, 3.45, room.z, .22, 1.47, DOOR_WIDTH, '9b785b', 3);
       doorway(x, room.z, -side * Math.PI / 2, room, room.name + '卧室', '学科走廊');
       front = room.z - halfDoor;
     }
-    wallZ(front, HALL.back, x, 'a18366', 4.13);
+    wallZ(front, HALL.back, x, 'a18366', 5.55);
   }
 
   function singleBed(x, z, angle, room) {
@@ -543,9 +543,9 @@ export function buildWorld(rooms, projects, tiles) {
     const [outer] = point(0, BEDROOM_DEPTH);
     floor(centerX, z, x2 - x1, z2 - z1, id === 'cs-ics' ? '768474' : '8f6850', id === 'cs-ics' ? 9 : 5);
     box(centerX, 4.14, z, x2 - x1 + .07, .22, z2 - z1 + .08, '58483e');
-    wallX(x1, x2, z1, room.paint, 4.12);
-    wallX(x1, x2, z2, room.paint, 4.12);
-    wallZ(z2, z1, outer, room.paint, 4.12);
+    wallX(x1, x2, z1, room.paint, 5.55);
+    wallX(x1, x2, z2, room.paint, 5.55);
+    wallZ(z2, z1, outer, room.paint, 5.55);
     geom.rug(centerX, .010, z, 2.55, 2.49, tiles.rug, room.accent);
     lantern(centerX, 3.42, z, .26);
     const lampColor = room.category === 'AI' ? [1.58, 1.24, 1.50] : room.category === '物理' ? [1.67, 1.38, 1.17] : [1.78, 1.40, .94];
@@ -603,7 +603,7 @@ export function buildWorld(rooms, projects, tiles) {
   }
 
   for (let level = 0; level < 7; level++) {
-    box(0, 4.66 + level * .305, lobbyCenter + .12, 17.12 - level * 2.18, .34, lobbyDepth + .82, '604438');
+    box(0, 5.66 + level * .305, lobbyCenter + .12, 17.12 - level * 2.18, .34, lobbyDepth + .82, '604438');
   }
   box(0, .09, LOBBY.z2 + .23, 16.17, .16, .37, '8a7161', 3);
   box(exitX, .025, LOBBY.z2 + .35, 2.95, .11, .69, 'ac926b', 3);

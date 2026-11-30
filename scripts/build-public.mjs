@@ -33,6 +33,8 @@ const paths = [
 const housePaths = [
   'index.html', 'style.css', 'cabin.js', 'catalog.js', 'world.js', 'renderer.js', 'art.js', 'garden.js',
   'assets/brick_grey.png', 'assets/grass_top.png', 'assets/leaves.png', 'assets/water.png', 'assets/wood.png',
+  'assets/cabin-materials.png',
+  'assets/CABIN-MATERIALS-LICENSE.txt',
   'assets/KENNEY-CC0.txt'
 ];
 

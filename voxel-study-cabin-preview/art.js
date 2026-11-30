@@ -175,7 +175,9 @@ export async function makeArtwork(rooms, projects) {
     for (const [x, y] of [[8, 30], [31, 32], [28, 36], [57, 38], [13, 42], [51, 29]]) rect(x, y, 2, 1, '#edb0c8');
   });
 
-  const [brick, wood, grass, water, leaves] = await Promise.all(['brick_grey', 'wood', 'grass_top', 'water', 'leaves'].map(loadTile));
+  const [brick, wood, grass, water, leaves, cabinMaterials] = await Promise.all([
+    'brick_grey', 'wood', 'grass_top', 'water', 'leaves', 'cabin-materials'
+  ].map(loadTile));
   tile('masonry', 480, 608, 256, 144, (w, h) => {
     ctx.imageSmoothingEnabled = false;
     ctx.filter = 'grayscale(1) sepia(.38) brightness(.96)';
@@ -193,6 +195,8 @@ export async function makeArtwork(rooms, projects) {
       ctx.drawImage(source, 0, 0, w, h);
     });
   }
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(cabinMaterials, 0, 832, 960, 160);
 
   return { canvas, tiles };
 }

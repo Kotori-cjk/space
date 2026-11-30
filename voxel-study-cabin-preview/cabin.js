@@ -646,9 +646,6 @@ async function boot() {
       }
     }
     for (const door of world.doors) {
-      if (door.into === '花园与泳池' && Math.hypot(player.x - door.center[0], player.z - door.center[1]) < 2.35) {
-        door.open = true;
-      }
       const from = door.angle, to = door.open ? FULL_SWING : 0;
       door.angle += clamp(to - from, -delta * 4.6, delta * 4.6);
       if (door.angle !== from) {

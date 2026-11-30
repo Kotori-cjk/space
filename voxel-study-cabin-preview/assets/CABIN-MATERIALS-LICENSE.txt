@@ -1,0 +1,12 @@
+Cabin material atlas
+
+The wood and stone source photographs were downloaded from Poly Haven and
+combined into cabin-materials.png. Poly Haven assets are CC0 1.0.
+https://polyhaven.com/license
+Sources: dark_wooden_planks, oak_wood_planks, wood_plank_wall,
+stone_brick_wall_001, poly_wool_herringbone.
+
+The fabric blend also contains a small grayscale sample from Luanti Minetest
+Game wool_red.png. Its media license is CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/
+https://github.com/luanti-org/minetest_game/blob/master/mods/wool/license.txt
