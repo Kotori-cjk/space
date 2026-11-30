@@ -1,5 +1,5 @@
 import { randomFrom } from './art.js?v=sakura-1';
-import { Geometry } from './renderer.js?v=sakura-1';
+import { Geometry } from './renderer.js?v=terrain-water-1';
 
 export const GARDEN = { x1: -40, x2: 40, z1: 6.8, z2: 54 };
 export const POND_FLOOR = -.66;
@@ -234,9 +234,8 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   }
   viewingPavilion();
 
-  geom.rug(0, -.19, 1254, 2400, 2400, tiles.water, '527f8e', 10);
-  geom.rug(-1040, -.19, -473, 2000, 1054, tiles.water, '527f8e', 10);
-  geom.rug(1040, -.19, -473, 2000, 1054, tiles.water, '527f8e', 10);
+  const sea = new Geometry();
+  sea.rug(0, -.19, 0, 1024, 1024, undefined, '527f8e', 11);
 
   for (const [x, z, color] of [[-21.9, 18, 'b67554'], [-22.1, 34, '9d6854'], [21.9, 20, 'b57955'], [22, 37, '927054']]) {
     box(x, .18, z, 3.5, .36, 1.08, color, 3);
@@ -248,7 +247,7 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   for (const [x, z, scale] of [
     [2.75, 8.58, .94], [6.1, 8.64, .94], [2.35, 12.54, 1.12], [6.74, 13.65, 1.15],
     [-3.02, 16.8, .9], [-13.875, 17.48, 1.1], [-3.35, 26.75, .9], [-12.4, 29.91, .92],
-    [1.35, 25.1, 1.04], [10.55, 25.95, 1], [13.8, 27.8, 1.15], [8.92, 28.95, .94],
+    [1.35, 25.1, 1.04], [10.55, 25.4, 1], [13.8, 27.8, 1.15], [8.92, 28.95, .94],
     [-6.26, 32.04, 1], [5.25, 35.37, .91], [14.45, 13.4, .95], [15.82, 23.15, 1]
   ]) stoneLamp(x, z, scale);
 
@@ -262,9 +261,9 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
       block(x, top - .073, z, length / count + .012, .146, depth + .24, i % 3 ? 'a68a65' : 'c0a07a', 1, true);
       for (const side of [-1, 1]) {
         const zz = z + side * (depth * .5 + .075);
-        for (const dy of [.15, .64]) box(x, top + dy, zz, length / count + .045, .105, .105, dy > .4 ? RAIL : TIMBER);
+        for (const dy of [.15, .64]) block(x, top + dy, zz, length / count + .045, .105, .105, dy > .4 ? RAIL : TIMBER, 1);
         if (!(i % 5)) {
-          box(x, top + .39, zz, .14, .84, .13, RAIL);
+          block(x, top + .39, zz, .14, .84, .13, RAIL, 1);
           box(x, top + .83, zz, .191, .065, .177, EDGE);
         }
       }
@@ -275,6 +274,30 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     }
   }
   bridge();
+
+  function perimeterRail(x1, z1, x2, z2) {
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    const posts = Math.ceil(length / 2.7);
+    const dx = (x2 - x1) / posts, dz = (z2 - z1) / posts;
+    const horizontal = Math.abs(dx) > Math.abs(dz);
+    for (let index = 0; index <= posts; index++) {
+      const x = x1 + dx * index, z = z1 + dz * index;
+      block(x, .66, z, .16, 1.32, .16, TIMBER, 1);
+      box(x, 1.36, z, .24, .12, .24, EDGE, 3);
+      if (index === posts) continue;
+      const middleX = x + dx / 2, middleZ = z + dz / 2;
+      const width = horizontal ? Math.hypot(dx, dz) + .035 : .14;
+      const depth = horizontal ? .14 : Math.hypot(dx, dz) + .035;
+      block(middleX, .36, middleZ, width, .11, depth, RAIL, 1);
+      block(middleX, 1.02, middleZ, width, .11, depth, TIMBER, 1);
+    }
+  }
+
+  perimeterRail(-39.4, 8.2, -4.1, 8.2);
+  perimeterRail(4.1, 8.2, 39.4, 8.2);
+  perimeterRail(-39.4, 8.2, -39.4, 53.35);
+  perimeterRail(39.4, 8.2, 39.4, 53.35);
+  perimeterRail(-39.4, 53.35, 39.4, 53.35);
 
   function pavilion() {
     const x = (TEA.x1 + TEA.x2) / 2, z = (TEA.z1 + TEA.z2) / 2, w = TEA.x2 - TEA.x1, d = TEA.z2 - TEA.z1;
@@ -470,5 +493,5 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     cloud.box(x + .04, .24, -.05, 1.6, .38, 1.24, 'fff8e9', 3, .12);
     return cloud;
   });
-  return { birds, koi, petals, clouds, shadows, bounds: GARDEN };
+  return { birds, koi, petals, clouds, shadows, bounds: GARDEN, sea };
 }

@@ -2,9 +2,9 @@ import { SITE_CONFIG, spaceRoomUrl } from '../site-config.js?v=house-1';
 import { SPACE_STATE_KEY } from '../subjects.js?v=5';
 import { makeArtwork } from './art.js';
 import { loadResources, PROJECTS, ROOMS } from './catalog.js';
-import { GARDEN, POOL, inPool } from './garden.js';
-import { createRenderer, fieldOfView } from './renderer.js';
-import { buildWorld, ENTRY, HALL, LOBBY, roomArea, SPAWN } from './world.js';
+import { GARDEN, POOL, inPool } from './garden.js?v=terrain-water-1';
+import { createRenderer, fieldOfView } from './renderer.js?v=terrain-water-1';
+import { buildWorld, ENTRY, HALL, LOBBY, roomArea, SPAWN } from './world.js?v=terrain-water-1';
 
 const $ = id => document.getElementById(id);
 const cabin = $('cabin'), stand = $('stand'), seatTransition = $('seat-transition');
@@ -15,8 +15,10 @@ const coarsePointer = matchMedia('(pointer: coarse)');
 const keys = new Set();
 const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
 const JUMP_HEIGHT = 1.16, GRAVITY = 10.5;
+const SEA_TILE_STEP = 256;
 const player = { ...SPAWN };
-const EYE_HEIGHT = 1.69, RADIUS = .265, REACH = 3.12;
+const EYE_HEIGHT = 1.76, RADIUS = .265, REACH = 3.12;
+const STEP_UP = .48, STEP_DOWN = .18;
 const FULL_SWING = Math.PI * .51;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const isLocked = () => document.pointerLockElement === canvas;
@@ -26,8 +28,8 @@ let joystick = [0, 0], currentTarget = null, resourceIndex = new Map(), noticeTi
 let projectIndex = new Map(PROJECTS.map(project => [project.id, project.fallback]));
 let redraw = true, previousRoom, taskSnapshot = null, sitting = null, eyeHeight = EYE_HEIGHT;
 let birdsAudio, nextChirp = 0;
-let jumpY = 0, jumpVelocity = 0, jumpQueued = false;
-let groundedHeight = 0, waterOffset = 0;
+let feetHeight = 0, verticalVelocity = 0, grounded = true, jumpQueued = false;
+let waterOffset = 0;
 
 function setTouchMode(active) {
   touchMode = active;
@@ -245,7 +247,8 @@ function findTarget(world, ray) {
 }
 
 function hitsRectangle(x, z, x1, x2, z1, z2) {
-  return Math.hypot(x - clamp(x, x1, x2), z - clamp(z, z1, z2)) < RADIUS;
+  const dx = Math.max(x1 - x, x - x2, 0), dz = Math.max(z1 - z, z - z2, 0);
+  return dx * dx + dz * dz < RADIUS * RADIUS;
 }
 
 function hitsDoor(x, z, door) {
@@ -253,89 +256,76 @@ function hitsDoor(x, z, door) {
   return hitsRectangle(u, v, 0, door.width, -.085, .085);
 }
 
-function blocked(world, x, z) {
-  const head = groundedHeight + EYE_HEIGHT + jumpY;
-  const bottom = groundedHeight + jumpY;
-  if (world.hit.some(({ min, max, step }) => {
-    if (!hitsRectangle(x, z, min[0], max[0], min[2], max[2])) return false;
-    if (step) return false;
-    return min[1] < head && max[1] > bottom + .035;
-  })) return true;
+function blocked(world, x, z, bottom) {
+  const head = bottom + EYE_HEIGHT;
+  if (world.hit.some(({ min, max }) => min[1] < head && max[1] > bottom + .015
+    && hitsRectangle(x, z, min[0], max[0], min[2], max[2]))) return true;
   return world.doors.some(door => hitsDoor(x, z, door));
 }
 
-function inSea(world, x, z) {
-  const bounds = world.gardenBounds;
-  return Boolean(bounds && (x < bounds.x1 || x > bounds.x2 || z < bounds.z1 || z > bounds.z2));
-}
-
-function surfaceAt(world, x, z, ceiling = Infinity) {
-  let surface = 0;
-  const offsets = [[0, 0], [-RADIUS, 0], [RADIUS, 0], [0, -RADIUS], [0, RADIUS],
-    [-RADIUS * .7, -RADIUS * .7], [RADIUS * .7, -RADIUS * .7],
-    [-RADIUS * .7, RADIUS * .7], [RADIUS * .7, RADIUS * .7]];
+function surfaceAt(world, x, z, ceiling) {
+  let surface = null;
   for (const { min, max, step } of world.hit) {
-    if (!step || max[1] < -.02 || max[1] > ceiling) continue;
-    if (!offsets.some(([dx, dz]) => x + dx >= min[0] && x + dx <= max[0]
-      && z + dz >= min[2] && z + dz <= max[2])) continue;
-    const top = max[1];
-    if (top > surface) surface = top;
+    if (!step || max[1] < 0 || max[1] > ceiling || (surface !== null && max[1] <= surface)) continue;
+    if (hitsRectangle(x, z, min[0], max[0], min[2], max[2])) surface = max[1];
   }
   return surface;
 }
 
-function jump(world) {
-  if (panel.open || sitting || jumpY > .001) return;
-  jumpVelocity = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+function swimming(world) {
+  const { x, z } = player;
+  return grounded && (inPool(x, z) || !inArea(x, z, GARDEN))
+    && surfaceAt(world, x, z, feetHeight + .015) === null;
+}
+
+function jump() {
+  if (panel.open || sitting || !grounded) return;
+  verticalVelocity = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+  grounded = false;
   redraw = true;
 }
 
 function move(world, delta) {
-  const wasAirborne = jumpY > 0 || jumpVelocity > 0;
   if (jumpQueued) {
     jumpQueued = false;
-    jump(world);
+    jump();
   }
-  let remaining = delta;
-  while ((jumpY > 0 || jumpVelocity > 0) && remaining > 0) {
-    const slice = Math.min(remaining, 1 / 120);
-    jumpY += jumpVelocity * slice - .5 * GRAVITY * slice * slice;
-    jumpVelocity -= GRAVITY * slice;
-    remaining -= slice;
-    if (jumpY <= 0) {
-      jumpY = 0;
-      jumpVelocity = 0;
-      groundedHeight = surfaceAt(world, player.x, player.z, groundedHeight + JUMP_HEIGHT);
-    }
-    redraw = true;
-  }
-  if (wasAirborne && jumpY === 0 && !jumpVelocity) {
-    groundedHeight = surfaceAt(world, player.x, player.z, groundedHeight + JUMP_HEIGHT);
-  }
+  if (panel.open || sitting || !delta) return;
   const pressed = (a, b) => keys.has(a) || keys.has(b);
   const forward = Number(pressed('KeyW', 'ArrowUp')) - Number(pressed('KeyS', 'ArrowDown')) - joystick[1];
   const lateral = Number(pressed('KeyD', 'ArrowRight')) - Number(pressed('KeyA', 'ArrowLeft')) + joystick[0];
   const magnitude = Math.hypot(forward, lateral);
-  if ((!magnitude && jumpY === 0) || panel.open || sitting) return;
-  if (!magnitude) {
-    redraw = true;
-    return;
-  }
+  if (!magnitude && grounded) return;
   const c = Math.cos(player.yaw), s = Math.sin(player.yaw);
-  const scale = delta * (inPool(player.x, player.z) || inSea(world, player.x, player.z) ? 2.25 : 3.7) / Math.max(1, magnitude);
+  const scale = delta * (swimming(world) ? 2.25 : 3.7) / Math.max(1, magnitude);
   const dx = (s * forward + c * lateral) * scale, dz = (-c * forward + s * lateral) * scale;
-  const steps = Math.ceil(Math.hypot(dx, dz) / .13);
+  const steps = Math.max(1, Math.ceil(delta / .034));
+  const slice = delta / steps;
+
+  function moveTo(x, z) {
+    const top = grounded ? surfaceAt(world, x, z, feetHeight + STEP_UP) : null;
+    const bottom = Math.max(feetHeight, top ?? feetHeight);
+    if (blocked(world, x, z, bottom)) return;
+    player.x = x;
+    player.z = z;
+    feetHeight = bottom;
+  }
+
   for (let step = 0; step < steps; step++) {
-    const nextX = player.x + dx / steps, nextZ = player.z + dz / steps;
-    const candidateGround = surfaceAt(world, nextX, nextZ, groundedHeight + .48);
-    const canStep = jumpY > .01 || candidateGround <= groundedHeight + .48;
-    if (canStep && !blocked(world, nextX, player.z)) player.x = nextX;
-    const candidateZGround = surfaceAt(world, player.x, nextZ, groundedHeight + .48);
-    const canStepZ = jumpY > .01 || candidateZGround <= groundedHeight + .48;
-    if (canStepZ && !blocked(world, player.x, nextZ)) player.z = nextZ;
-    if (jumpY === 0) {
-      const surface = surfaceAt(world, player.x, player.z, groundedHeight + .48);
-      groundedHeight = surface;
+    if (dx) moveTo(player.x + dx / steps, player.z);
+    if (dz) moveTo(player.x, player.z + dz / steps);
+    const surface = surfaceAt(world, player.x, player.z, feetHeight + .015) ?? 0;
+    if (grounded && feetHeight - surface <= STEP_DOWN) {
+      feetHeight = surface;
+      continue;
+    }
+    grounded = false;
+    feetHeight += verticalVelocity * slice - .5 * GRAVITY * slice * slice;
+    verticalVelocity -= GRAVITY * slice;
+    if (verticalVelocity <= 0 && feetHeight <= surface) {
+      feetHeight = surface;
+      verticalVelocity = 0;
+      grounded = true;
     }
   }
   redraw = true;
@@ -409,9 +399,8 @@ function updateAffordance(target) {
 const ROOM_AREAS = ROOMS.map(room => ({ ...roomArea(room), name: room.name + '卧室', id: room.id }));
 const inArea = (x, z, area) => x >= area.x1 && x <= area.x2 && z >= area.z1 && z <= area.z2;
 
-function currentZone() {
-  if (player.x < GARDEN.x1 || player.x > GARDEN.x2 || player.z < GARDEN.z1 || player.z > GARDEN.z2) return '沧海';
-  if (inPool(player.x, player.z)) return '池塘';
+function currentZone(world) {
+  if (swimming(world)) return inPool(player.x, player.z) ? '池塘' : '沧海';
   if (player.z > GARDEN.z1 + .14) return '花园';
   if (player.z > ENTRY - .14) return '暖灯客厅';
   return ROOM_AREAS.find(area => inArea(player.x, player.z, area))?.name || '学科走廊';
@@ -597,7 +586,7 @@ function wireInput(world) {
   });
   $('touch-jump').addEventListener('pointerdown', event => {
     event.preventDefault();
-    jump(world);
+    jump();
   });
   window.addEventListener('resize', () => { redraw = true; });
   window.addEventListener('pageshow', () => {
@@ -616,6 +605,7 @@ async function boot() {
   const koi = world.koi.map(pair => pair.map(geometry => renderer.upload(geometry)));
   const petals = renderer.upload(world.petals);
   const clouds = world.clouds.map(geometry => renderer.upload(geometry));
+  const ocean = renderer.upload(world.sea);
   const fireLight = world.lights[2];
   const intensity = [...fireLight.color];
   let previous = 0, lastFlame = -1, lastGardenFrame = 0;
@@ -629,12 +619,11 @@ async function boot() {
     const delta = Math.min((time - (previous || time)) / 1000, .16);
     previous = time;
     move(world, delta);
-    const ground = (inPool(player.x, player.z) || inSea(world, player.x, player.z)) && jumpY < .08
-      ? -.63 : groundedHeight;
-    waterOffset += (ground - waterOffset) * Math.min(1, delta * 4.5);
-    const standing = groundedHeight + EYE_HEIGHT + jumpY + waterOffset;
-    if (!sitting && Math.abs(eyeHeight - standing) > .006) {
-      eyeHeight += (standing - eyeHeight) * Math.min(1, delta * 14);
+    const waterOffsetTarget = swimming(world) ? -.63 : 0;
+    waterOffset = waterOffsetTarget ? waterOffset + (waterOffsetTarget - waterOffset) * -Math.expm1(-delta * 8) : 0;
+    const standing = feetHeight + EYE_HEIGHT + waterOffset;
+    if (!sitting && Math.abs(eyeHeight - standing) > .002) {
+      eyeHeight = standing;
       redraw = true;
     }
     if (sitting && !sitting.settled) {
@@ -667,7 +656,7 @@ async function boot() {
         redraw = true;
       }
     }
-    const zone = currentZone();
+    const zone = currentZone(world);
     const outside = player.z >= LOBBY.z2 - .3;
     const openSky = player.z > GARDEN.z1 + 1.2 || player.x < GARDEN.x1 || player.x > GARDEN.x2;
     const flame = Math.floor(time / 155) % fire.length;
@@ -681,7 +670,10 @@ async function boot() {
         return (ax - player.x) ** 2 + (az - player.z) ** 2 - (bx - player.x) ** 2 - (bz - player.z) ** 2;
       }).slice(0, 12);
       renderer.begin(origin(), player.yaw, player.pitch, lights, shadows, time);
+      const seaX = Math.floor((player.x + SEA_TILE_STEP / 2) / SEA_TILE_STEP) * SEA_TILE_STEP;
+      const seaZ = Math.floor((player.z + SEA_TILE_STEP / 2) / SEA_TILE_STEP) * SEA_TILE_STEP;
       renderer.draw(house);
+      renderer.draw(ocean, [seaX, 0, seaZ]);
       world.doors.forEach((door, i) => renderer.draw(doors[i], door.hinge, door.base + door.angle));
       renderer.draw(fire[flame]);
       if (openSky) {

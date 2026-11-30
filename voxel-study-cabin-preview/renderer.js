@@ -31,6 +31,7 @@ void main() {
   gl_Position = projection * view * vec4(point, 1.);
 }`;
 
+const SKY = [.34, .66, .91];
 const FRAGMENT = `#version 300 es
 precision highp float;
 in vec3 point;
@@ -50,12 +51,47 @@ uniform int shadeCount;
 uniform vec3 shadeMin[12];
 uniform vec3 shadeMax[12];
 out vec4 pixel;
+const vec3 sky = vec3(${SKY.join(', ')});
 
 float grain(vec2 p) {
   p = fract(p * vec2(.1031, .11369));
   p += dot(p, p.yx + 19.19);
   return fract(p.x * p.y * 31.32);
 }
+
+float waterNoise(vec2 p) {
+  vec2 cell = floor(p), f = smoothstep(0., 1., fract(p));
+  return mix(mix(grain(cell), grain(cell + vec2(1., 0.)), f.x),
+    mix(grain(cell + vec2(0., 1.)), grain(cell + 1.), f.x), f.y);
+}
+
+vec3 waterColor(bool ocean) {
+  vec2 uv = point.xz;
+  float swellA = dot(uv, vec2(.072, .041)) + clock * .49 + sin(uv.x * .024 - clock * .13) * .42;
+  float swellB = dot(uv, vec2(-.058, .093)) - clock * .43 + cos(uv.y * .032 + clock * .11) * .36;
+  float wind = waterNoise(uv * .34 - vec2(.23, .12) * clock);
+  float rippleA = dot(uv, vec2(.92, .58)) + clock * 1.53 + sin(swellB) * .8 + wind * 3.;
+  float rippleB = dot(uv, vec2(-2.8, 2.1)) - clock * 2.21 + cos(swellA) * .34 - wind * 2.;
+  float detail = 1. - smoothstep(.14, .74, max(fwidth(uv.x), fwidth(uv.y)));
+  vec2 slope = vec2(.072, .041) * cos(swellA) * .17 + vec2(-.058, .093) * cos(swellB) * .12;
+  slope += detail * (vec2(.92, .58) * cos(rippleA) * .027 + vec2(-2.8, 2.1) * cos(rippleB) * .008);
+  vec3 normal = normalize(vec3(-slope.x * 4., 1., -slope.y * 4.));
+  vec3 ray = eye - point;
+  vec3 view = normalize(ray);
+  vec3 reflected = reflect(-view, normal);
+  float fresnel = .025 + .975 * pow(1. - clamp(dot(normal, view), 0., 1.), 5.);
+  vec3 skyReflection = mix(vec3(.60, .80, .90), vec3(.28, .57, .82), smoothstep(0., .66, reflected.y));
+  float drift = clamp(.5 + .22 * sin(swellA) + .15 * sin(swellB) + .13 * sin(rippleA) * detail, 0., 1.);
+  vec3 body = ocean ? mix(vec3(.035, .19, .30), vec3(.08, .34, .44), drift)
+    : mix(vec3(.07, .27, .25), vec3(.20, .43, .34), drift);
+  vec3 color = mix(body, skyReflection, fresnel);
+  float glint = max(0., dot(reflected, normalize(vec3(-.43, .61, .39))));
+  color += vec3(.69, .78, .79) * (pow(glint, 68.) * .84 + pow(glint, 16.) * .15);
+  float crest = smoothstep(.63, 1., .55 * sin(rippleA) + .45 * sin(rippleB));
+  color += vec3(.17, .30, .33) * crest * wind * detail * (.28 + .72 * fresnel);
+  return mix(color, sky, smoothstep(92., 224., length(ray)));
+}
+
 float blocked(vec3 point, vec3 ray) {
   vec3 inverse = 1. / (ray + vec3(.00001));
   for (int i = 0; i < 12; ++i) {
@@ -71,6 +107,10 @@ float blocked(vec3 point, vec3 ray) {
 }
 void main() {
   int kind = int(material.x + .5);
+  if (kind == 10 || kind == 11) {
+    pixel = vec4(waterColor(kind == 11), 1.);
+    return;
+  }
   vec3 base = tint;
   vec2 p = uv;
   float speck = grain(floor(p * 16.));
@@ -94,33 +134,10 @@ void main() {
     base *= .88 + .16 * grain(floor(point.xz * vec2(22., 4.))) + .06 * speck;
   } else if (kind == 6) {
     base *= mix(.78, 1.02, step(.27, fract(p.y * 46.))) + .05 * speck;
-  } else if (kind == 7 || kind == 8 || kind == 10) {
+  } else if (kind == 7 || kind == 8) {
     vec4 art = texture(artwork, image);
     if (art.a < .5) discard;
     base *= art.rgb;
-    if (kind == 10) {
-      vec2 worldUV = point.xz;
-      float swellA = sin(dot(worldUV, vec2(.105, .061)) + clock * .42 + sin(worldUV.x * .031 - clock * .15));
-      float swellB = sin(dot(worldUV, vec2(-.052, .118)) - clock * .31 + cos(worldUV.y * .039 + clock * .12));
-      float detail = sin(dot(worldUV, vec2(.41, .29)) + clock * 1.08 + swellB);
-      vec3 normal = normalize(vec3(cos(swellA * 2.2) * .18 + cos(detail) * .035,
-        1., cos(swellB * 2.4) * .16 + sin(detail) * .035));
-      vec3 viewDirection = normalize(eye - point);
-      vec3 sunDirection = normalize(vec3(-.43, .81, .39));
-      float fresnel = pow(1. - max(dot(normal, viewDirection), 0.), 5.);
-      float sunGlint = pow(max(dot(reflect(-sunDirection, normal), viewDirection), 0.), 76.);
-      float broadGlint = pow(max(dot(reflect(-sunDirection, normal), viewDirection), 0.), 21.);
-      float crest = .5 + .25 * swellA + .25 * swellB;
-      vec3 ocean = mix(vec3(.035,.22,.34), vec3(.10,.48,.59), smoothstep(-.8,.8, crest));
-      vec3 skyReflection = vec3(.31,.68,.91);
-      float flowA = dot(worldUV, vec2(.44, .9)) * 2.5 + clock * 3.6;
-      float flowB = dot(worldUV, vec2(-.83, .55)) * 3.1 - clock * 2.7;
-      float streak = smoothstep(.45, .94, sin(flowA + sin(flowB * .36) * 2.4));
-      float foam = smoothstep(.66, .91, swellA * .56 + swellB * .44);
-      base = mix(ocean, skyReflection, .08 + fresnel * .32);
-      base = mix(base, vec3(.56,.86,.91), streak * .78 + foam * .24);
-      base += vec3(.9,.98,1.) * sunGlint * 2.1 + vec3(.5,.73,.82) * broadGlint * .38;
-    }
   } else if (kind == 9) {
     float field = mod(floor(point.x * 2.5) + floor(point.z * 2.5), 2.);
     base *= .71 + .27 * field + .06 * speck;
@@ -132,7 +149,7 @@ void main() {
   }
   float shape = .56 + .39 * max(0., facing.y) + .21 * max(0., facing.z) + .12 * max(0., facing.x);
   vec3 light = vec3(.58,.50,.44) * shape;
-  if (point.z > 6.95 || kind == 10) {
+  if (point.z > 6.95) {
     float sun = max(0., dot(facing, vec3(-.43,.81,.39)));
     light = vec3(.8,.87,.92) + vec3(.58,.49,.31) * sun;
     float cloudPhase = point.x * .15 + point.z * .1 + clock * .12;
@@ -161,8 +178,8 @@ void main() {
   vec3 shaded = base * (light + material.y);
   shaded = shaded / (1. + max(shaded - .72, 0.) * .56);
   float cameraDistance = distance(eye, point);
-  float haze = kind == 10 ? smoothstep(72., 220., cameraDistance) * .86 : min(.16, cameraDistance * .007);
-  vec3 air = point.z > 6.95 || kind == 10 ? vec3(.38,.70,.93) : vec3(.23,.15,.115);
+  float haze = min(.16, cameraDistance * .007);
+  vec3 air = point.z > 6.95 ? sky : vec3(.23,.15,.115);
   pixel = vec4(mix(shaded, air, haze), 1.);
 }`;
 
@@ -249,7 +266,7 @@ export function createRenderer(canvas, artwork) {
   gl.useProgram(program);
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
-  gl.clearColor(.34, .66, .91, 1);
+  gl.clearColor(...SKY, 1);
 
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);

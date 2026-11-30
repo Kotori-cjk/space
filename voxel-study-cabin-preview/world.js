@@ -1,6 +1,6 @@
 import { randomFrom } from './art.js';
-import { buildGarden } from './garden.js';
-import { Geometry } from './renderer.js';
+import { buildGarden } from './garden.js?v=terrain-water-1';
+import { Geometry } from './renderer.js?v=terrain-water-1';
 
 export const ENTRY = -6.05;
 export const DOOR_WIDTH = 1.78;
@@ -34,8 +34,7 @@ export function buildWorld(rooms, projects, tiles) {
   }
 
   function floor(x, z, w, d, color, kind) {
-    box(x, -.103, z, w, .20, d, color, kind);
-    return bounds(x, -.2, z, w, .4, d);
+    solid(x, -.10, z, w, .20, d, color, kind).step = true;
   }
 
   function light(x, y, z, radius, color) {
@@ -486,7 +485,7 @@ export function buildWorld(rooms, projects, tiles) {
   light(6.39, 3.20, -3.57, 5.1, [1.33, .83, .49]);
 
   const hallwayDepth = ENTRY - HALL.back, hallwayZ = (ENTRY + HALL.back) / 2;
-  box(0, -.107, hallwayZ, 4.0, .21, hallwayDepth, '80604b', 5);
+  floor(0, hallwayZ, 4.0, hallwayDepth, '80604b', 5);
   box(0, 4.14, hallwayZ, 4.03, .22, hallwayDepth, '554030');
   wallX(-HALL.half, HALL.half, HALL.back, '947155', 4.11);
   windowFrame(0, 2.40, HALL.back + .19, 1.98, 1.55, 0, 'blossoms');
@@ -542,7 +541,7 @@ export function buildWorld(rooms, projects, tiles) {
     const point = (u, v) => [side * (HALL.half + v), z + side * u];
     const [centerX] = point(0, BEDROOM_DEPTH / 2);
     const [outer] = point(0, BEDROOM_DEPTH);
-    box(centerX, -.104, z, x2 - x1, .205, z2 - z1, id === 'cs-ics' ? '768474' : '8f6850', id === 'cs-ics' ? 9 : 5);
+    floor(centerX, z, x2 - x1, z2 - z1, id === 'cs-ics' ? '768474' : '8f6850', id === 'cs-ics' ? 9 : 5);
     box(centerX, 4.14, z, x2 - x1 + .07, .22, z2 - z1 + .08, '58483e');
     wallX(x1, x2, z1, room.paint, 4.12);
     wallX(x1, x2, z2, room.paint, 4.12);
