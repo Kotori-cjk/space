@@ -7,7 +7,6 @@
 <p>
   <a href="https://kotori-cjk.github.io/space/">在线访问</a> ·
   <a href="https://kotori-cjk.github.io/">返回 Kotori Homepage</a> ·
-  <a href="https://kotori-cjk.github.io/recite/">课程背诵</a> ·
   <a href="https://github.com/Kotori-cjk/HomePageEditor">HomePageEditor</a>
 </p>
 
@@ -107,7 +106,7 @@
 
 ## 核心特性与数据流转
 
-- **本地优先学科书架**：内置数理、计算机与 AI 学科分组；笔记支持 Markdown、KaTeX 公式、剪贴板贴图与 Obsidian / NotebookLM 快捷跳转；新版学科页面与附件全部保存在浏览器 `IndexedDB`。
+- **本地优先书架**：支持自定义主题抽屉与页面分组；笔记支持 Markdown、KaTeX 公式、剪贴板贴图与 Obsidian / NotebookLM 快捷跳转；新版主题页面与附件全部保存在浏览器 `IndexedDB`。
 - **每日任务与提醒**：支持按日期或学科分类索引待办、月度完成度热力图与本地到期通知（`task-notification-sw.js`）。
 - **跨设备同步与备份**：可选 Google Drive 或 GitHub Secret Gist 同步原有学科的笔记与任务。Google Drive 可另选同步自定义背景。完整 JSON 备份还可迁移学科目录、页面和附件。
 
@@ -123,12 +122,11 @@
 
 | 路由 | 页面 | 说明 |
 | --- | --- | --- |
-| `/space/` | Colorful Seika 主页 | 林间互动书桌、学科阅读器与每日任务手账 |
-| `/space/house/` | Seika 像素学习小屋 | 走进客厅与七间学科房，坐到书桌前可打开对应学科 |
-| `/space/code-analysis/` | Code Analysis | 洛谷刷题、代码诊断与思维沉淀工作台 |
-| `/recite/` | 课程背诵 | 独立公开课程背诵站 |
+| `/space/` | Colorful Seika 主页 | 林间互动书桌、手账阅读器与每日待办手账 |
+| `/space/house/` | Seika 像素学习小屋 | 壁炉客厅、七间主题卧室与回游式日式庭院 |
+| `/space/code-analysis/` | Code Analysis | 代码诊断与思维沉淀工作台 |
 
-> 公开构建（`npm run build:public`）仅将白名单静态资源打包至 `.public-pages/`；编辑器、个人资料预设及本机留存的旧交互目录（`algorithm/`、`cs-learning/`、`ai-recite/`、`seed.js`）均不进入 GitHub Pages 产物。
+> 公开构建（`npm run build:public`）仅将白名单静态资源打包至 `.public-pages/`；本机私有页面与个人资料预设均不进入 GitHub Pages 产物。
 
 ---
 
@@ -151,9 +149,8 @@ npm test
 npm run preview
 ```
 
-- **本机学习**：运行 `npm run preview` 后访问 `http://127.0.0.1:8000/`（也可用 `npm run preview -- --port=8001`）。登录后可从抽屉打开算法和 CS Learning，后者包含 ICS 习题、Lab 和数算课程。已有资料包中的同一路径优先显示其自定义标题。
-- **从公开 Space 进入 CS Learning**：侧栏默认打开本机的 `http://127.0.0.1:8000/cs-learning/`，由本机 Space 验证访问密码。如使用其他端口或已启用服务端登录的私有站点，在「设置 → 私有学习入口」保存对应的 Space 根地址。入口设置只记录在当前浏览器。
-- **洛谷学习站**：侧栏连接 [洛谷学习计划](https://kotori-cjk.github.io/luogu-journey/) 和 [洛谷 AI](https://kotori-cjk.github.io/luogu-ai-journey/)。两个站会把未登录的访客送到 Space 的 `luogu-login.html`。输入原访问密码后回到原页面，同一标签页内可通行两个站。此门禁运行在浏览器端，GitHub Pages 上的静态文件仍可公开读取。
+- **本机预览**：运行 `npm run preview` 后访问 `http://127.0.0.1:8000/`（也可用 `npm run preview -- --port=8001`）。通过本机访问口令校验后，可进入全部桌面、手账与独立小屋场景；若已导入资料包，同路径将优先显示自定义主题标题。
+- **本机私有入口配置**：如在本机或局域网另起端口提供私有站点，可在「设置 → 私有学习入口」保存对应的 Space 根地址，配置仅保存在当前浏览器中。
 - **公开产物验证**：
   ```powershell
   npm run build:public
