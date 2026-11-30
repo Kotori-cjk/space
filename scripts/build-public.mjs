@@ -1,4 +1,5 @@
-import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -46,6 +47,21 @@ async function copyPublicFile(source, relative = source) {
   await copyFile(path.join(root, source), target);
 }
 for (const relative of paths) await copyPublicFile(relative);
-for (const relative of housePaths) await copyPublicFile(`voxel-study-cabin-preview/${relative}`, `house/${relative}`);
+const cabin = new Map(), hash = createHash('sha256');
+for (const relative of housePaths) {
+  const bytes = await readFile(path.join(root, 'voxel-study-cabin-preview', relative));
+  const content = relative.endsWith('.png') ? bytes : bytes.toString('utf8').replace(/\r\n/g, '\n');
+  cabin.set(relative, content);
+  hash.update(relative).update('\0').update(content);
+}
+const version = hash.digest('hex').slice(0, 12);
+await mkdir(path.join(output, 'house', 'assets'), { recursive: true });
+for (const [relative, content] of cabin) {
+  // The entry and all local imports must select the same renderer, world and materials.
+  const published = /\.(js|html)$/.test(relative)
+    ? content.replace(/(['"])\.\/([\w-]+\.(?:js|css))\1/g, `$1./$2?v=${version}$1`)
+    : content;
+  await writeFile(path.join(output, 'house', relative), published);
+}
 await writeFile(path.join(output, 'gate-config.js'), 'window.SPACE_PUBLIC = true;\n');
 console.log('Public Space built in .public-pages/');

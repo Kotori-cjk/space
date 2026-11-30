@@ -1,5 +1,5 @@
-import { randomFrom } from './art.js?v=sakura-1';
-import { Geometry } from './renderer.js?v=terrain-water-1';
+import { randomFrom } from './art.js';
+import { Geometry } from './renderer.js';
 
 export const GARDEN = { x1: -40, x2: 40, z1: 6.8, z2: 54 };
 export const POND_FLOOR = -.66;

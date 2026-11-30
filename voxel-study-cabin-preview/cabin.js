@@ -2,9 +2,9 @@ import { SITE_CONFIG, spaceRoomUrl } from '../site-config.js?v=house-1';
 import { SPACE_STATE_KEY } from '../subjects.js?v=5';
 import { makeArtwork } from './art.js';
 import { loadResources, PROJECTS, ROOMS } from './catalog.js';
-import { GARDEN, POOL, inPool } from './garden.js?v=terrain-water-1';
-import { createRenderer, fieldOfView } from './renderer.js?v=terrain-water-1';
-import { buildWorld, ENTRY, HALL, LOBBY, roomArea, SPAWN } from './world.js?v=terrain-water-1';
+import { GARDEN, POOL, inPool } from './garden.js';
+import { createRenderer, fieldOfView } from './renderer.js';
+import { buildWorld, ENTRY, HALL, LOBBY, roomArea, SPAWN } from './world.js';
 
 const $ = id => document.getElementById(id);
 const cabin = $('cabin'), stand = $('stand'), seatTransition = $('seat-transition');
@@ -17,7 +17,7 @@ const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowL
 const JUMP_HEIGHT = 1.16, GRAVITY = 10.5;
 const SEA_TILE_STEP = 256;
 const player = { ...SPAWN };
-const EYE_HEIGHT = 1.76, RADIUS = .265, REACH = 3.12;
+const EYE_HEIGHT = 1.80, BODY_HEIGHT = EYE_HEIGHT + .12, RADIUS = .265, REACH = 3.12;
 const STEP_UP = .48, STEP_DOWN = .18;
 const FULL_SWING = Math.PI * .51;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -257,16 +257,16 @@ function hitsDoor(x, z, door) {
 }
 
 function blocked(world, x, z, bottom) {
-  const head = bottom + EYE_HEIGHT;
+  const head = bottom + BODY_HEIGHT;
   if (world.hit.some(({ min, max }) => min[1] < head && max[1] > bottom + .015
     && hitsRectangle(x, z, min[0], max[0], min[2], max[2]))) return true;
   return world.doors.some(door => hitsDoor(x, z, door));
 }
 
-function surfaceAt(world, x, z, ceiling) {
+function surfaceAt(world, x, z, ceiling, stepsOnly = false) {
   let surface = null;
   for (const { min, max, step } of world.hit) {
-    if (!step || max[1] < 0 || max[1] > ceiling || (surface !== null && max[1] <= surface)) continue;
+    if ((stepsOnly && !step) || max[1] < 0 || max[1] > ceiling || (surface !== null && max[1] <= surface)) continue;
     if (hitsRectangle(x, z, min[0], max[0], min[2], max[2])) surface = max[1];
   }
   return surface;
@@ -303,7 +303,7 @@ function move(world, delta) {
   const slice = delta / steps;
 
   function moveTo(x, z) {
-    const top = grounded ? surfaceAt(world, x, z, feetHeight + STEP_UP) : null;
+    const top = grounded ? surfaceAt(world, x, z, feetHeight + STEP_UP, true) : null;
     const bottom = Math.max(feetHeight, top ?? feetHeight);
     if (blocked(world, x, z, bottom)) return;
     player.x = x;
@@ -320,7 +320,18 @@ function move(world, delta) {
       continue;
     }
     grounded = false;
-    feetHeight += verticalVelocity * slice - .5 * GRAVITY * slice * slice;
+    let next = feetHeight + verticalVelocity * slice - .5 * GRAVITY * slice * slice;
+    if (next > feetHeight) {
+      for (const { min, max } of world.hit) {
+        const limit = min[1] - BODY_HEIGHT;
+        if (limit < feetHeight - .001 || limit >= next) continue;
+        if (hitsRectangle(player.x, player.z, min[0], max[0], min[2], max[2])) {
+          next = Math.max(feetHeight, limit);
+          verticalVelocity = 0;
+        }
+      }
+    }
+    feetHeight = next;
     verticalVelocity -= GRAVITY * slice;
     if (verticalVelocity <= 0 && feetHeight <= surface) {
       feetHeight = surface;
@@ -595,20 +606,20 @@ function wireInput(world) {
 }
 
 async function boot() {
-  const { canvas: artwork, tiles } = await makeArtwork(ROOMS, PROJECTS);
-  const renderer = createRenderer(canvas, artwork);
+  const { canvas: artwork, tiles, materials } = await makeArtwork(ROOMS, PROJECTS);
+  const renderer = createRenderer(canvas, artwork, materials);
   const world = buildWorld(ROOMS, PROJECTS, tiles);
   const house = renderer.upload(world.geom);
   const doors = world.doors.map(door => renderer.upload(door.geometry));
-  const fire = world.flames.map(geometry => renderer.upload(geometry));
+  const fire = renderer.upload(world.flames);
   const flying = world.birds.map(geometry => renderer.upload(geometry));
   const koi = world.koi.map(pair => pair.map(geometry => renderer.upload(geometry)));
   const petals = renderer.upload(world.petals);
   const clouds = world.clouds.map(geometry => renderer.upload(geometry));
   const ocean = renderer.upload(world.sea);
-  const fireLight = world.lights[2];
+  const fireLight = world.fireLight;
   const intensity = [...fireLight.color];
-  let previous = 0, lastFlame = -1, lastGardenFrame = 0;
+  let previous = 0, lastSceneFrame = 0;
   wireInput(world);
   loadResources().then(index => {
     resourceIndex = index.rooms;
@@ -634,7 +645,9 @@ async function boot() {
       player.z = from.z + (to.z - from.z) * blend;
       player.yaw = from.yaw + angle * blend;
       player.pitch = from.pitch + (to.pitch - from.pitch) * blend;
-      eyeHeight = fromHeight + (to.height - fromHeight) * blend;
+      // Move over the chair back before lowering the camera onto the cushion.
+      const lower = clamp((progress - .55) / .45, 0, 1);
+      eyeHeight = fromHeight + (to.height - fromHeight) * lower * lower * (3 - 2 * lower);
       redraw = true;
       if (progress === 1) {
         sitting.settled = true;
@@ -646,19 +659,23 @@ async function boot() {
       }
     }
     for (const door of world.doors) {
-      const from = door.angle, to = door.open ? FULL_SWING : 0;
-      door.angle += clamp(to - from, -delta * 4.6, delta * 4.6);
-      if (door.angle !== from) {
-        if (hitsDoor(player.x, player.z, door)) door.angle = from;
+      const to = door.open ? FULL_SWING : 0;
+      const swing = clamp(to - door.angle, -delta * 4.6, delta * 4.6);
+      const slices = Math.ceil(Math.abs(swing) * door.width / RADIUS);
+      for (let i = 0; i < slices; i++) {
+        const from = door.angle;
+        door.angle += swing / slices;
+        if (hitsDoor(player.x, player.z, door)) {
+          door.angle = from;
+          break;
+        }
         redraw = true;
       }
     }
     const zone = currentZone(world);
-    const outside = player.z >= LOBBY.z2 - .3;
     const openSky = player.z > GARDEN.z1 + 1.2 || player.x < GARDEN.x1 || player.x > GARDEN.x2;
-    const flame = Math.floor(time / 155) % fire.length;
-    if (redraw || (!panel.open && (openSky ? time - lastGardenFrame > 33 : zone === '暖灯客厅' && flame !== lastFlame))) {
-      fireLight.color = intensity.map(value => value * (1 + .08 * Math.sin(flame * 2 + .3)));
+    if (redraw || (!panel.open && time - lastSceneFrame > (openSky ? 33 : 60))) {
+      fireLight.color = intensity.map(value => value * (1 + .045 * Math.sin(time * .007) + .024 * Math.sin(time * .011)));
       const distance = ({ position: [x, ,z] }) => (x - player.x) ** 2 + (z - player.z) ** 2;
       const lights = [world.lights[0], ...world.lights.slice(1).sort((a, b) => distance(a) - distance(b)).slice(0, 7)];
       const shadows = world.shadows.slice().sort((a, b) => {
@@ -672,7 +689,7 @@ async function boot() {
       renderer.draw(house);
       renderer.draw(ocean, [seaX, 0, seaZ]);
       world.doors.forEach((door, i) => renderer.draw(doors[i], door.hinge, door.base + door.angle));
-      renderer.draw(fire[flame]);
+      renderer.draw(fire);
       if (openSky) {
         for (let cloud = 0; cloud < clouds.length; cloud++) {
           const phase = (time * .00024 + cloud * .173) % 1;
@@ -698,11 +715,10 @@ async function boot() {
             16 + ((time * .0012 + petal * 5) % 23)], t);
         }
         if (zone === '花园' || zone === '泳池') birdSong(time);
-        lastGardenFrame = time;
       }
       drawMap(world, zone);
       updateAffordance(sitting ? null : findTarget(world, sight()));
-      lastFlame = flame;
+      lastSceneFrame = time;
       redraw = false;
     }
     requestAnimationFrame(frame);

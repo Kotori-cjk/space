@@ -1,12 +1,19 @@
 Cabin material atlas
 
-The wood and stone source photographs were downloaded from Poly Haven and
-combined into cabin-materials.png. Poly Haven assets are CC0 1.0.
+The floorboards, joinery, wall boards and coursed stone in cabin-materials.png
+combine grayscale crops of the following CC0 photographs from Poly Haven,
+with synthesized board ends, joints and mortar.
+https://polyhaven.com/a/oak_wood_planks
+https://polyhaven.com/a/dark_wooden_planks
+https://polyhaven.com/a/wood_plank_wall
+https://polyhaven.com/a/stone_brick_wall_001
 https://polyhaven.com/license
-Sources: dark_wooden_planks, oak_wood_planks, wood_plank_wall,
-stone_brick_wall_001, poly_wool_herringbone.
 
-The fabric blend also contains a small grayscale sample from Luanti Minetest
-Game wool_red.png. Its media license is CC BY-SA 3.0.
-https://creativecommons.org/licenses/by-sa/3.0/
+The fifth swatch blends Poly Haven's Poly Wool Herringbone (CC0) with a
+resampled grayscale adaptation of wool_red.png from Luanti Minetest Game,
+copyright 2012–2016 Cisoun. This adapted fabric swatch is licensed under
+Creative Commons Attribution-ShareAlike 3.0 Unported.
+https://polyhaven.com/a/poly_wool_herringbone
+https://github.com/luanti-org/minetest_game/blob/master/mods/wool/textures/wool_red.png
 https://github.com/luanti-org/minetest_game/blob/master/mods/wool/license.txt
+https://creativecommons.org/licenses/by-sa/3.0/

@@ -1,3 +1,7 @@
+// Material numbers follow the five swatches, left to right, in cabin-materials.png.
+export const CABIN_FINISH = { floor: 12, joinery: 13, boards: 14, stone: 15, cloth: 16, winterPane: 17, lampshade: 18, cutStone: 19, fire: 20 };
+export const LIGHT_KIND = { point: 0, shaded: 1, hearth: 2 };
+
 const VERTEX = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
@@ -42,11 +46,13 @@ in vec2 image;
 in vec2 faceUV;
 flat in vec2 material;
 uniform sampler2D artwork;
+uniform highp sampler2DArray finishes;
 uniform vec3 eye;
 uniform float clock;
 uniform int lightCount;
 uniform vec4 lights[8];
 uniform vec3 lightColors[8];
+uniform int lightKinds[8];
 uniform int shadeCount;
 uniform vec3 shadeMin[12];
 uniform vec3 shadeMax[12];
@@ -94,6 +100,7 @@ vec3 waterColor(bool ocean) {
 
 float blocked(vec3 point, vec3 ray) {
   vec3 inverse = 1. / (ray + vec3(.00001));
+  float visibility = 1.;
   for (int i = 0; i < 12; ++i) {
     if (i >= shadeCount) break;
     vec3 a = (shadeMin[i] - point) * inverse;
@@ -101,9 +108,21 @@ float blocked(vec3 point, vec3 ray) {
     vec3 near = min(a,b), far = max(a,b);
     float start = max(max(near.x,near.y),near.z);
     float end = min(min(far.x,far.y),far.z);
-    if (end > max(start,.015) && start < .965) return .25;
+    if (start < .965) {
+      float overlap = (min(end, .965) - max(start, .015)) * length(ray);
+      float penumbra = .13 + .20 * (1. - clamp(start, 0., 1.));
+      visibility = min(visibility, mix(1., .34, smoothstep(0., penumbra, overlap)));
+    }
   }
-  return 1.;
+  return visibility;
+}
+float snow(vec2 p, float density, float speed, float seed) {
+  vec2 field = p * density + vec2(clock * speed * .24 + seed, clock * speed);
+  vec2 cell = floor(field);
+  vec2 flake = .18 + .64 * vec2(grain(cell + seed), grain(cell - 8.7));
+  float size = .022 + .048 * grain(cell + 7.3);
+  float edge = max(.012, fwidth(field.x) * .48);
+  return (1. - smoothstep(size - edge, size + edge, length(fract(field) - flake))) * step(.59, grain(cell + 1.2));
 }
 void main() {
   int kind = int(material.x + .5);
@@ -111,10 +130,68 @@ void main() {
     pixel = vec4(waterColor(kind == 11), 1.);
     return;
   }
+  if (kind == ${CABIN_FINISH.winterPane}) {
+    vec3 landscape = texture(artwork, image).rgb;
+    float flakes = .40 * snow(uv, 7.4, 1.2, 3.7) + .76 * snow(uv, 3.8, 1.7, 9.2);
+    pixel = vec4(mix(landscape, vec3(.81, .87, .94), min(flakes, 1.)), 1.);
+    return;
+  }
+  if (kind == ${CABIN_FINISH.fire}) {
+    vec2 cell = floor(faceUV * vec2(92., 64.)) / vec2(92., 64.);
+    float t = clock * 2.7 + material.y, y = cell.y;
+    float x = cell.x * 2. - 1. + y * .13 * sin(t * 1.37 + y * 5.5);
+    float tongues = .42 + .26 * sin(x * 12. + .9 * sin(t + x * 3.)) + .22 * waterNoise(vec2(x * 7.4, t - y * 3.));
+    float edge = (1. - smoothstep(.35, 1., abs(x))) * tongues - y;
+    if (edge <= 0.) discard;
+    float core = smoothstep(.035, .33, edge + .13 * waterNoise(vec2(x * 6., y * 4. - t)));
+    vec3 glow = mix(vec3(.96, .34, .10), vec3(1., .76, .26), core);
+    glow = mix(glow, vec3(1., .92, .62), smoothstep(.35, .65, edge));
+    pixel = vec4(glow, 1.);
+    return;
+  }
   vec3 base = tint;
+  vec3 normal = normalize(facing);
+  float polish = 0.;
   vec2 p = uv;
   float speck = grain(floor(p * 16.));
-  if (kind == 1) {
+  if (kind >= ${CABIN_FINISH.floor} && kind <= ${CABIN_FINISH.cloth}) {
+    int layer = kind - ${CABIN_FINISH.floor};
+    vec2 uvScale = vec2(.27, .53);
+    float relief = .0035;
+    if (kind == ${CABIN_FINISH.floor}) {
+      p = point.zx;
+      polish = .13;
+    } else if (kind == ${CABIN_FINISH.joinery}) {
+      uvScale = vec2(.42, 3.);
+      polish = .10;
+    } else if (kind == ${CABIN_FINISH.boards}) {
+      // The same upright boards continue across wall sections and over lintels.
+      p = abs(normal.y) > .5 ? point.zx : vec2(point.y, abs(normal.x) > .5 ? point.z : point.x);
+    } else if (kind == ${CABIN_FINISH.stone}) {
+      p = abs(normal.y) > .5 ? point.xz : vec2(abs(normal.x) > .5 ? point.z : point.x, point.y);
+      uvScale = vec2(.61, .35);
+      relief = .012;
+    } else if (kind == ${CABIN_FINISH.cloth}) {
+      uvScale = vec2(1.6);
+      relief = .0018;
+    }
+    float pattern = texture(finishes, vec3(p * uvScale, float(layer))).r;
+    base *= mix(.45, 1.42, pattern);
+    vec3 across = cross(dFdy(point), normal), along = cross(normal, dFdx(point));
+    float area = dot(dFdx(point), across);
+    vec3 gradient = dFdx(pattern) * across + dFdy(pattern) * along;
+    normal = normalize(normal - relief * sign(area) * gradient / max(abs(area), .000001));
+  } else if (kind == ${CABIN_FINISH.cutStone}) {
+    float stone = texture(finishes, vec3(vec2(.034, .018) + faceUV * vec2(.18, .08), 3.)).r;
+    vec2 inset = min(faceUV, 1. - faceUV);
+    base *= (.70 + .50 * stone) * (.85 + .15 * smoothstep(0., .04, min(inset.x, inset.y)));
+  } else if (kind == ${CABIN_FINISH.lampshade}) {
+    float weave = texture(finishes, vec3(uv * 2., 4.)).r;
+    float glow = 1.02 - .17 * faceUV.y + .18 * sin(3.14159 * faceUV.x);
+    vec3 silk = mix(vec3(.96, .64, .30), vec3(1., .83, .51), (1. - faceUV.y) * .72);
+    pixel = vec4(silk * glow * (.88 + .20 * weave), 1.);
+    return;
+  } else if (kind == 1) {
     float strips = grain(floor(p * vec2(3.0, 14.)));
     float knots = grain(floor(p * vec2(1.8, 5.)));
     base *= .78 + .16 * strips + .14 * knots + .10 * speck;
@@ -123,11 +200,6 @@ void main() {
     base *= .85 + .13 * speck + .07 * weave;
   } else if (kind == 3) {
     base *= .86 + .12 * grain(floor(p * 11.)) + .09 * speck;
-    if (point.z < 6.95) {
-      vec2 woodUV = vec2(fract(point.x * .075) * .19, .835 + fract(point.z * .09) * .115);
-      vec3 grainColor = texture(artwork, woodUV).rgb;
-      base = mix(base, base * (grainColor * 1.65 + .16), .34);
-    }
   } else if (kind == 4) {
     base *= .88 + .10 * speck + .09 * grain(floor(p * 8.));
   } else if (kind == 5) {
@@ -143,6 +215,9 @@ void main() {
     vec4 art = texture(artwork, image);
     if (art.a < .5) discard;
     base *= art.rgb;
+    if (kind == 8 && point.z < 6.8) {
+      base *= .76 + .38 * texture(finishes, vec3(p * 1.7, 4.)).r;
+    }
   } else if (kind == 9) {
     float field = mod(floor(point.x * 2.5) + floor(point.z * 2.5), 2.);
     base *= .71 + .27 * field + .06 * speck;
@@ -152,7 +227,7 @@ void main() {
     vec2 inset = min(faceUV, 1. - faceUV);
     base *= .83 + .17 * smoothstep(.0, .055, min(inset.x, inset.y));
   }
-  float shape = .56 + .39 * max(0., facing.y) + .21 * max(0., facing.z) + .12 * max(0., facing.x);
+  float shape = .56 + .39 * max(0., normal.y) + .21 * max(0., normal.z) + .12 * max(0., normal.x);
   vec3 light = vec3(.58,.50,.44) * shape;
   if (point.z > 6.95) {
     float sun = max(0., dot(facing, vec3(-.43,.81,.39)));
@@ -161,15 +236,30 @@ void main() {
     float cloudShade = .94 + .06 * sin(cloudPhase + sin(point.z * .08 - clock * .06));
     light *= cloudShade;
   }
+  vec3 highlights = vec3(0.);
+  vec3 toEye = normalize(eye - point);
   for (int i = 0; i < 8; ++i) {
     if (i >= lightCount) break;
     vec3 ray = lights[i].xyz - point;
     float distance = length(ray);
     float reach = max(0., 1. - distance / lights[i].w);
-    float diffuse = max(0., dot(facing, ray / max(distance, .01)));
-    if (i == 0 && reach > .01 && diffuse > .04 && facing.y > .5 && point.y < .04)
-      diffuse *= blocked(point, ray);
-    light += lightColors[i] * reach * reach * (.31 + .69 * diffuse);
+    vec3 toLight = ray / max(distance, .01);
+    float diffuse = max(0., dot(normal, toLight));
+    float exposure = reach * reach;
+    if (lightKinds[i] == ${LIGHT_KIND.shaded})
+      exposure *= 1. - .78 * smoothstep(-.05, .64, -toLight.y);
+    if (reach > .01 && diffuse > .03) {
+      vec3 start = point + facing * .012;
+      if (lightKinds[i] == ${LIGHT_KIND.hearth}) {
+        vec3 spread = vec3(0., .06, .20);
+        exposure *= (blocked(start, ray - spread) + blocked(start, ray + spread)) * .5;
+      } else if (i == 0 && facing.y > .5 && point.y < .04) exposure *= blocked(start, ray);
+    }
+    light += lightColors[i] * exposure * (.15 + .85 * diffuse);
+    if (polish > 0. && diffuse > 0.) {
+      float reflection = max(dot(normal, normalize(toLight + toEye)), 0.);
+      highlights += lightColors[i] * exposure * polish * pow(reflection, 28.) * diffuse;
+    }
   }
   if (facing.y > .5 && point.y < .03 && point.y > -.03) {
     float contact = 1.;
@@ -180,7 +270,7 @@ void main() {
     }
     light *= contact;
   }
-  vec3 shaded = base * (light + material.y);
+  vec3 shaded = base * (light + material.y) + highlights;
   shaded = shaded / (1. + max(shaded - .72, 0.) * .56);
   float cameraDistance = distance(eye, point);
   float haze = min(.16, cameraDistance * .007);
@@ -212,29 +302,35 @@ function rotate([x, y, z], angle) {
 export class Geometry {
   vertices = [];
 
-  quad(origin, u, v, normal, color, kind = 0, emission = 0, tile) {
+  quad(origin, u, v, normal, color, kind = 0, emission = 0, tile, upperRatio = 1) {
     const width = Math.hypot(...u), height = Math.hypot(...v);
+    const alongV = kind === CABIN_FINISH.joinery && height > width;
     for (const [s, t] of VERTICES) {
-      const xyz = origin.map((value, axis) => value + u[axis] * s + v[axis] * t);
+      const across = t ? .5 + (s - .5) * upperRatio : s;
+      const xyz = origin.map((value, axis) => value + u[axis] * across + v[axis] * t);
       const image = tile ? [tile[0] + tile[2] * s, tile[1] + tile[3] * (1 - t)] : [0, 0];
-      this.vertices.push(...xyz, ...normal, ...rgb(color), s * width, t * height, ...image, kind, emission, s, t);
+      const uCoord = s * width, vCoord = t * height;
+      this.vertices.push(...xyz, ...normal, ...rgb(color), alongV ? vCoord : uCoord, alongV ? uCoord : vCoord,
+        ...image, kind, emission, s, t);
     }
   }
 
-  box(x, y, z, w, h, d, color, kind = 1, emission = 0, angle = 0) {
+  box(x, y, z, w, h, d, color, kind = 1, emission = 0, angle = 0, roll = 0) {
     const size = [w, h, d], center = [x, y, z];
+    const cr = Math.cos(roll), sr = Math.sin(roll);
+    const orient = roll ? ([a, b, c]) => rotate([a * cr - b * sr, a * sr + b * cr, c], angle) : v => rotate(v, angle);
     for (const [corner, axisU, axisV, normal] of SIDES) {
-      const origin = rotate(corner.map((value, axis) => (value - .5) * size[axis]), angle);
-      const u = rotate(axisU.map((value, axis) => value * size[axis]), angle);
-      const v = rotate(axisV.map((value, axis) => value * size[axis]), angle);
-      this.quad(origin.map((value, axis) => value + center[axis]), u, v, rotate(normal, angle), color, kind, emission);
+      const origin = orient(corner.map((value, axis) => (value - .5) * size[axis]));
+      const u = orient(axisU.map((value, axis) => value * size[axis]));
+      const v = orient(axisV.map((value, axis) => value * size[axis]));
+      this.quad(origin.map((value, axis) => value + center[axis]), u, v, orient(normal), color, kind, emission);
     }
   }
 
-  panel(x, y, z, w, h, tile, angle = 0, emission = 0, color = 'ffffff') {
+  panel(x, y, z, w, h, tile, angle = 0, emission = 0, color = 'ffffff', kind = 7) {
     const normal = rotate([0, 0, 1], angle);
     const u = rotate([w, 0, 0], angle);
-    this.quad([x - u[0] / 2, y - h / 2, z - u[2] / 2], u, [0, h, 0], normal, color, 7, emission, tile);
+    this.quad([x - u[0] / 2, y - h / 2, z - u[2] / 2], u, [0, h, 0], normal, color, kind, emission, tile);
   }
 
   rug(x, y, z, w, d, tile, color = 'ffffff', kind = 8) {
@@ -254,7 +350,7 @@ export function fieldOfView(aspect) {
   return Math.max(Math.PI / 3.18, Math.min(1.70, 2 * Math.atan(.72 / aspect)));
 }
 
-export function createRenderer(canvas, artwork) {
+export function createRenderer(canvas, artwork, materials) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true });
   if (!gl) throw new Error('当前浏览器无法启动 WebGL 2。请在启用图形加速的浏览器中打开。');
   const program = gl.createProgram();
@@ -280,9 +376,27 @@ export function createRenderer(canvas, artwork) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.generateMipmap(gl.TEXTURE_2D);
 
+  // Each finish repeats and mipmaps independently, including at oblique viewing angles.
+  const tileSize = materials.height, layers = materials.width / tileSize;
+  const swatch = document.createElement('canvas');
+  swatch.width = swatch.height = tileSize;
+  const brush = swatch.getContext('2d');
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1 + Math.floor(Math.log2(tileSize)), gl.RGBA8, tileSize, tileSize, layers);
+  for (let layer = 0; layer < layers; layer++) {
+    brush.drawImage(materials, layer * tileSize, 0, tileSize, tileSize, 0, 0, tileSize, tileSize);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, tileSize, tileSize, 1, gl.RGBA, gl.UNSIGNED_BYTE, swatch);
+  }
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  gl.uniform1i(gl.getUniformLocation(program, 'finishes'), 1);
+  gl.activeTexture(gl.TEXTURE0);
+
   const uniforms = Object.fromEntries([
     'projection', 'view', 'hinge', 'rotation', 'eye', 'clock', 'lightCount', 'lights[0]', 'lightColors[0]',
-    'shadeCount', 'shadeMin[0]', 'shadeMax[0]'
+    'lightKinds[0]', 'shadeCount', 'shadeMin[0]', 'shadeMax[0]'
   ].map(name => [name, gl.getUniformLocation(program, name)]));
 
   function upload(geometry) {
@@ -326,6 +440,7 @@ export function createRenderer(canvas, artwork) {
     gl.uniform1i(uniforms.lightCount, points.length);
     gl.uniform4fv(uniforms['lights[0]'], points.flatMap(light => [...light.position, light.radius]));
     gl.uniform3fv(uniforms['lightColors[0]'], points.flatMap(light => light.color));
+    gl.uniform1iv(uniforms['lightKinds[0]'], points.map(light => light.kind));
     gl.uniform1i(uniforms.shadeCount, shade.length);
     if (shade.length) {
       gl.uniform3fv(uniforms['shadeMin[0]'], shade.flatMap(box => box.min));

@@ -1,3 +1,5 @@
+export const BOOK_COVERS = ['963f38', 'a65f30', 'a98743', '60744b', '40686a', '675578', '947347', '8b4740', '3c584b'];
+
 export function randomFrom(seed) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -7,7 +9,9 @@ export function randomFrom(seed) {
 
 async function loadTile(name) {
   const asset = new Image();
-  asset.src = new URL('./assets/' + name + '.png', import.meta.url).href;
+  const url = new URL('./assets/' + name + '.png', import.meta.url);
+  url.search = new URL(import.meta.url).search;
+  asset.src = url.href;
   await asset.decode();
   return asset;
 }
@@ -75,51 +79,131 @@ export async function makeArtwork(rooms, projects) {
   });
 
   tile('rug', 0, 192, 480, 320, (w, h) => {
-    const colors = ['#723630', '#832f29', '#713c30', '#b57043', '#c18c58', '#522c29', '#38635b'];
     const rng = randomFrom(3019);
-    const cols = 96, rows = 64;
+    const cols = w / 4, rows = h / 4;
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const edge = Math.min(x, cols - 1 - x, y, rows - 1 - y);
         const dx = Math.abs(x + .5 - cols / 2), dy = Math.abs(y + .5 - rows / 2);
-        const diamond = dx / 1.35 + dy;
-        const corner = Math.min((x + 3) % 14, 13 - (x + 3) % 14) + Math.min((y + 2) % 14, 13 - (y + 2) % 14);
-        let color = colors[Math.floor(rng() * 3)];
-        if (edge < 2 || edge === 7) color = colors[5];
-        else if (edge === 2 || edge === 3 || edge === 8 || edge === 11) color = colors[4];
-        else if (edge < 7) color = (x + y) % 4 < 2 ? colors[3] : colors[5];
-        else if (edge < 11 && corner > 8) color = colors[3];
-        else if ((diamond > 18 && diamond < 20) || (diamond > 13 && diamond < 14)) color = colors[4];
-        else if (diamond < 8) color = diamond < 3 ? colors[4] : colors[6];
-        else if (corner < 3) color = colors[3];
-        rect(x * 5, y * 5, 5, 5, color);
-        rect(x * 5, y * 5, 1, 5, '#21171235');
+        const medallion = Math.min(dx / 1.19 + dy, (Math.abs(dx - 42) / .93 + dy) * 1.48);
+        const bud = Math.abs(dx % 12 - 6) + Math.abs(dy % 12 - 6);
+        let color = '#752e39';
+        if (edge === 0 || edge === 3 || edge === 8) color = '#41252d';
+        else if (edge < 3 || edge === 7 || edge === 10) color = '#d7a163';
+        else if (edge < 7) color = bud < 4 ? '#edc789' : '#934e3c';
+        else if (medallion < 4) color = '#e2b777';
+        else if (medallion < 9) color = '#672935';
+        else if (medallion < 12 || (medallion > 21 && medallion < 24)) color = '#e3b67c';
+        else if (medallion < 18) color = '#a35049';
+        else if (medallion < 26) color = '#4f2534';
+        else if (bud < 1.5) color = '#b66f4f';
+        rect(x * 4, y * 4, 4, 4, color);
+        rect(x * 4, y * 4, 1, 4, rng() > .5 ? '#3c1a232b' : '#fff1b816');
       }
     }
   });
 
-  tile('night', 480, 192, 288, 224, (w, h) => {
-    ctx.scale(4, 4);
+  tile('winter', 0, 720, 768, 296, (w, h) => {
     const rng = randomFrom(663);
-    for (let y = 0; y < 56; y++) {
-      const band = Math.floor(y / 7);
-      rect(0, y, 72, 1, `rgb(${19 + band * 5},${35 + band * 6},${52 + band * 7})`);
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#101b30');
+    sky.addColorStop(.64, '#344860');
+    sky.addColorStop(1, '#65798e');
+    rect(0, 0, w, h, sky);
+    for (let i = 0; i < 160; i++) {
+      const size = rng() > .94 ? 2 : 1;
+      rect(rng() * w, rng() * h * .64, size, size, i % 3 ? '#8ba3bd' : '#d3dfeb');
     }
-    for (let i = 0; i < 35; i++) rect(Math.floor(rng() * 72), Math.floor(rng() * 39), 1, 1, i % 4 ? '#76a2ad' : '#e2d3ac');
-    rect(47, 8, 11, 10, '#f4dea2');
-    rect(49, 6, 8, 14, '#f4dea2');
-    rect(54, 6, 5, 9, '#213c53');
-    for (let x = 0; x < 72; x++) {
-      const ridge = 39 + Math.floor(4 * Math.sin(x * .14) + 2 * Math.cos(x * .38));
-      rect(x, ridge, 1, 56 - ridge, '#304e60');
-      const bank = 49 + Math.floor(3 * Math.sin(x * .17));
-      rect(x, bank, 1, 56 - bank, '#1c3944');
+    for (let layer = 0; layer < 3; layer++) {
+      const bank = x => h * (.60 + layer * .135) + Math.sin(x * .013 + layer * 3) * 11 + Math.sin(x * .035) * 3;
+      const greens = ['#374757', '#273d48', '#182b32'];
+      const snow = ['#50657b', '#60768c', '#71879b'];
+      for (let x = 0; x < w; x++) rect(x, bank(x), 1, h - bank(x), snow[layer]);
+      for (let x = -28; x < w + 30; x += 4 + layer * 15 + rng() * (6 + layer * 8)) {
+        const y = bank(x) + 3 + rng() * 13, height = 18 + layer * 25 + rng() * (15 + layer * 24);
+        const width = height * (.20 + rng() * .08), tip = y - height;
+        rect(x - 1, tip, 2 + layer, height, greens[layer]);
+        ctx.fillStyle = greens[layer];
+        ctx.beginPath();
+        ctx.moveTo(x, tip);
+        for (let j = 1; j <= 10; j++) {
+          ctx.lineTo(x + width * j / 13, tip + height * j / 11);
+          ctx.lineTo(x + width * j / 19, tip + height * (j - .34) / 11);
+        }
+        for (let j = 10; j >= 1; j--) {
+          ctx.lineTo(x - width * j / 12, tip + height * j / 11);
+          ctx.lineTo(x - width * j / 18, tip + height * (j - .43) / 11);
+        }
+        ctx.closePath();
+        ctx.fill();
+        for (let whorl = 1; whorl <= 11; whorl++) {
+          const fraction = whorl / 12, stem = tip + height * fraction * .90;
+          for (const sign of [-1, 1]) {
+            const length = width * fraction * (.78 + rng() * .35);
+            for (let k = 0; k <= length; k += 2) {
+              const py = stem + k * .32 + rng() * 2.7;
+              const thick = 2 + layer + (1 - k / length) * (3 + height * .04);
+              rect(x + k * sign, py, 3, thick, greens[layer]);
+              if (rng() > .34) rect(x + k * sign, py - 1, 2 + rng() * 3, 1 + layer * .5, snow[layer]);
+            }
+          }
+        }
+      }
     }
-    for (const [x, y, n] of [[5, 39, 10], [18, 47, 12], [27, 43, 9], [48, 46, 12], [65, 43, 11]]) {
-      for (let i = 0; i < n; i++) rect(x - Math.floor(i / 2), y - n + i, 1 + 2 * Math.floor(i / 2), 1, '#152c36');
-      rect(x, y, 1, 11, '#152c36');
-    }
+    for (let i = 0; i < 140; i++) rect(rng() * w, h * (.93 + rng() * .07), 2 + rng() * 8, 1, '#687f93');
   });
+
+  const titles = ['星图', '微分', '手稿', '力学', '诗集', '图志', '几何', '测绘', '博物'];
+  BOOK_COVERS.forEach((color, i) => {
+    tile('binding' + i, 800 + i * 48, 736, 46, 150, (w, h) => {
+      rect(0, 0, w, h, '#' + color);
+      const sheen = ctx.createLinearGradient(0, 0, w, 0);
+      for (const [at, shade] of [[0, '#23171593'], [.13, '#ffe5a91e'], [.65, '#e7be9806'], [1, '#21171b80']]) sheen.addColorStop(at, shade);
+      rect(0, 0, w, h, sheen);
+      const rng = randomFrom(411 + i);
+      for (let k = 0; k < 280; k++) rect(rng() * w, rng() * h, 1 + rng() * 2, 1, k % 2 ? '#e6cb9f24' : '#281e2326');
+      for (const y of [11, 16, 37, 108, 131, 136]) {
+        rect(3, y + 1, w - 6, 2, '#36221f');
+        rect(4, y, w - 8, 1.5, '#dbb97a');
+      }
+      rect(5, 44, w - 10, 56, '#271c214a');
+      ctx.fillStyle = '#ead2a1';
+      ctx.font = '17px serif';
+      ctx.textAlign = 'center';
+      [...titles[i]].forEach((letter, row) => ctx.fillText(letter, w / 2, 64 + row * 21));
+      ctx.font = '10px Georgia, serif';
+      ctx.fillText(['I', 'II', 'III'][i % 3], w / 2, 126);
+    });
+  });
+
+  for (let side = 0; side < 2; side++) {
+    tile('page' + side, 1270 + side * 160, 734, 154, 210, (w, h) => {
+      const rng = randomFrom(100 + side);
+      const page = ctx.createLinearGradient(0, 0, w, 0);
+      page.addColorStop(0, side ? '#b49a77' : '#d8be96');
+      page.addColorStop(.16, '#e6d2ae');
+      page.addColorStop(.78, '#edd9b5');
+      page.addColorStop(1, side ? '#dec59e' : '#b9a17e');
+      rect(0, 0, w, h, page);
+      if (side) {
+        ctx.strokeStyle = '#8d7153';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath(); ctx.ellipse(78, 58, 40 - i * 5, 9 + i * 8, i * .8, 0, Math.PI * 2); ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = '#834232'; ctx.font = '28px Georgia, serif'; ctx.fillText('S', 15, 46);
+      }
+      for (let row = side ? 9 : 3; row < 23; row++) {
+        let x = !side && row < 6 ? 42 : 15;
+        const y = row * 8 + 6;
+        while (x < w - 33) {
+          const length = 3 + rng() * 15;
+          rect(x, y, length, rng() + 1, '#80694e'); x += length + 3;
+        }
+      }
+    });
+  }
 
   tile('terminal', 768, 192, 256, 160, (w, h) => {
     rect(0, 0, w, h, '#102b25');
@@ -175,28 +259,14 @@ export async function makeArtwork(rooms, projects) {
     for (const [x, y] of [[8, 30], [31, 32], [28, 36], [57, 38], [13, 42], [51, 29]]) rect(x, y, 2, 1, '#edb0c8');
   });
 
-  const [brick, wood, grass, water, leaves, cabinMaterials] = await Promise.all([
-    'brick_grey', 'wood', 'grass_top', 'water', 'leaves', 'cabin-materials'
+  const [grass, water, leaves, cabinMaterials] = await Promise.all([
+    'grass_top', 'water', 'leaves', 'cabin-materials'
   ].map(loadTile));
-  tile('masonry', 480, 608, 256, 144, (w, h) => {
-    ctx.imageSmoothingEnabled = false;
-    ctx.filter = 'grayscale(1) sepia(.38) brightness(.96)';
-    ctx.drawImage(brick, 0, 0, w / 2, h);
-    ctx.drawImage(brick, w / 2, 0, w / 2, h);
-  });
-  tile('planks', 736, 608, 128, 128, (w, h) => {
-    ctx.imageSmoothingEnabled = false;
-    ctx.filter = 'grayscale(1) brightness(1.23)';
-    ctx.drawImage(wood, 0, 0, w, h);
-  });
   for (const [i, [key, source]] of [['grass', grass], ['water', water], ['leaves', leaves]].entries()) {
     tile(key, 1024 + i * 128, 576, 128, 128, (w, h) => {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(source, 0, 0, w, h);
     });
   }
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(cabinMaterials, 0, 832, 960, 160);
-
-  return { canvas, tiles };
+  return { canvas, tiles, materials: cabinMaterials };
 }
