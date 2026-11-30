@@ -27,7 +27,7 @@ let projectIndex = new Map(PROJECTS.map(project => [project.id, project.fallback
 let redraw = true, previousRoom, taskSnapshot = null, sitting = null, eyeHeight = EYE_HEIGHT;
 let birdsAudio, nextChirp = 0;
 let jumpY = 0, jumpVelocity = 0, jumpQueued = false;
-let groundedHeight = EYE_HEIGHT;
+let groundedHeight = 0, waterOffset = 0;
 
 function setTouchMode(active) {
   touchMode = active;
@@ -254,10 +254,27 @@ function hitsDoor(x, z, door) {
 }
 
 function blocked(world, x, z) {
-  if (world.hit.some(({ min, max, step }) =>
-    min[1] < groundedHeight + jumpY && max[1] > groundedHeight - EYE_HEIGHT + jumpY &&
-    !step && hitsRectangle(x, z, min[0], max[0], min[2], max[2]))) return true;
+  if (world.gardenBounds && x > 6.8 && z >= world.gardenBounds.z1 &&
+    z <= world.gardenBounds.z2 && Math.abs(x) < 21.9 &&
+    !inPool(x, z) && !world.walkways.some(path => Math.hypot(x - path.x, z - path.z) < path.radius + RADIUS) &&
+    !(x > 5 && x < 10 && z > 25.5 && z < 27.3)) return true;
+  const head = groundedHeight + EYE_HEIGHT + jumpY;
+  if (world.hit.some(({ min, max, step }) => {
+    if (!hitsRectangle(x, z, min[0], max[0], min[2], max[2])) return false;
+    if (step) return false;
+    return min[1] < head && max[1] > groundedHeight + jumpY;
+  })) return true;
   return world.doors.some(door => hitsDoor(x, z, door));
+}
+
+function surfaceAt(world, x, z, current = groundedHeight) {
+  let surface = 0;
+  for (const { min, max, step } of world.hit) {
+    if (!step || max[1] < -.02 || max[1] > 1.4 || !hitsRectangle(x, z, min[0], max[0], min[2], max[2])) continue;
+    const top = max[1];
+    if (top <= current + .48 && top > surface) surface = top;
+  }
+  return surface;
 }
 
 function jump(world) {
@@ -267,6 +284,7 @@ function jump(world) {
 }
 
 function move(world, delta) {
+  const wasGrounded = jumpY === 0;
   if (jumpQueued) {
     jumpQueued = false;
     jump(world);
@@ -290,9 +308,15 @@ function move(world, delta) {
   const dx = (s * forward + c * lateral) * scale, dz = (-c * forward + s * lateral) * scale;
   const steps = Math.ceil(Math.hypot(dx, dz) / .13);
   for (let step = 0; step < steps; step++) {
-    if (!blocked(world, player.x + dx / steps, player.z)) player.x += dx / steps;
-    if (!blocked(world, player.x, player.z + dz / steps)) player.z += dz / steps;
+    const nextX = player.x + dx / steps, nextZ = player.z + dz / steps;
+    const candidateGround = surfaceAt(world, nextX, nextZ, groundedHeight);
+    const canStep = jumpY > .01 || candidateGround <= groundedHeight + .48;
+    if (canStep && !blocked(world, nextX, player.z)) player.x = nextX;
+    const candidateZGround = surfaceAt(world, player.x, nextZ, groundedHeight);
+    const canStepZ = jumpY > .01 || candidateZGround <= groundedHeight + .48;
+    if (canStepZ && !blocked(world, player.x, nextZ)) player.z = nextZ;
   }
+  if (wasGrounded && jumpY === 0) groundedHeight = surfaceAt(world, player.x, player.z, groundedHeight);
   redraw = true;
 }
 
@@ -373,7 +397,7 @@ function currentZone() {
 
 function drawMap(world, zone) {
   const w = map.canvas.width, h = map.canvas.height;
-  const mx = x => 160 + x * 8.4, my = z => 7 + (z - HALL.back) * 4.84;
+  const mx = x => 160 + x * 5.5, my = z => 7 + (z - HALL.back) * 3.35;
   map.clearRect(0, 0, w, h);
   function area(x1, x2, z1, z2, fill, outline) {
     map.fillStyle = fill;
@@ -569,6 +593,7 @@ async function boot() {
   const flying = world.birds.map(geometry => renderer.upload(geometry));
   const koi = world.koi.map(pair => pair.map(geometry => renderer.upload(geometry)));
   const petals = renderer.upload(world.petals);
+  const clouds = world.clouds.map(geometry => renderer.upload(geometry));
   const fireLight = world.lights[2];
   const intensity = [...fireLight.color];
   let previous = 0, lastFlame = -1, lastGardenFrame = 0;
@@ -582,9 +607,9 @@ async function boot() {
     const delta = Math.min((time - (previous || time)) / 1000, .16);
     previous = time;
     move(world, delta);
-    const ground = inPool(player.x, player.z) && jumpY < .08 ? EYE_HEIGHT - .63 : EYE_HEIGHT;
-    groundedHeight += (ground - groundedHeight) * Math.min(1, delta * 8);
-    const standing = groundedHeight + jumpY;
+    const ground = inPool(player.x, player.z) && jumpY < .08 ? -.63 : groundedHeight;
+    waterOffset += (ground - waterOffset) * Math.min(1, delta * 4.5);
+    const standing = groundedHeight + EYE_HEIGHT + jumpY + waterOffset;
     if (!sitting && Math.abs(eyeHeight - standing) > .006) {
       eyeHeight += (standing - eyeHeight) * Math.min(1, delta * 14);
       redraw = true;
@@ -633,6 +658,12 @@ async function boot() {
       world.doors.forEach((door, i) => renderer.draw(doors[i], door.hinge, door.base + door.angle));
       renderer.draw(fire[flame]);
       if (outside) {
+        for (let cloud = 0; cloud < clouds.length; cloud++) {
+          const phase = (time * .00024 + cloud * .173) % 1;
+          const x = -42 + phase * 84;
+          const z = 9 + cloud * 6.8 + Math.sin(time * .00013 + cloud) * .8;
+          renderer.draw(clouds[cloud], [x, 9.3 + cloud % 3 * 1.25, z], Math.sin(time * .0001 + cloud) * .025);
+        }
         for (let bird = 0; bird < 3; bird++) {
           const t = time * .00032 + bird * 1.74;
           renderer.draw(flying[Math.floor(time / 156 + bird) % 2],

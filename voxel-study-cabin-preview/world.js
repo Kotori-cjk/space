@@ -612,5 +612,5 @@ export function buildWorld(rooms, projects, tiles) {
   const gardenFloor = floor(0, (garden.bounds.z1 + garden.bounds.z2) / 2,
     garden.bounds.x2 - garden.bounds.x1, garden.bounds.z2 - garden.bounds.z1, '829970', 3);
   hit.push(gardenFloor);
-  return { geom, hit, actions, doors, lights, shadows, flames, ...garden };
+  return { geom, hit, actions, doors, lights, shadows, flames, gardenBounds: garden.bounds, ...garden };
 }

@@ -99,8 +99,12 @@ void main() {
     if (art.a < .5) discard;
     base *= art.rgb;
     if (kind == 10) {
-      float ripples = sin(floor(point.z * 25.) * .13 + floor(point.x * 20.) * .17 + clock * 2.2);
-      base = mix(base, vec3(.67,.85,.80), .13 + .20 * step(.79, ripples));
+      vec2 flowUV = uv * vec2(1.15, 1.9) + vec2(-clock * .19, clock * .08);
+      float broadWave = sin(flowUV.x * 5.1 + sin(flowUV.y * 3.2 + clock * .34));
+      float fineWave = sin(flowUV.y * 13. + flowUV.x * 7. - clock * .92);
+      float glint = smoothstep(.65, .97, broadWave * .56 + fineWave * .34);
+      float caustic = .5 + .5 * sin(flowUV.x * 8. + clock * .28) * sin(flowUV.y * 6. - clock * .2);
+      base = mix(base, vec3(.72,.89,.83), .11 + .2 * glint + .045 * caustic);
     }
   } else if (kind == 9) {
     float field = mod(floor(point.x * 2.5) + floor(point.z * 2.5), 2.);
@@ -116,6 +120,9 @@ void main() {
   if (point.z > 6.95) {
     float sun = max(0., dot(facing, vec3(-.43,.81,.39)));
     light = vec3(.79,.84,.87) + vec3(.46,.40,.26) * sun;
+    float cloudPhase = point.x * .15 + point.z * .1 + clock * .12;
+    float cloudShade = .94 + .06 * sin(cloudPhase + sin(point.z * .08 - clock * .06));
+    light *= cloudShade;
   }
   for (int i = 0; i < 8; ++i) {
     if (i >= lightCount) break;
