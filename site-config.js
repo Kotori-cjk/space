@@ -1,7 +1,8 @@
 export const SITE_CONFIG = Object.freeze({
   homepageUrl: 'https://kotori-cjk.github.io/',
   spaceUrl: 'https://kotori-cjk.github.io/space/',
-  reciteUrl: 'https://kotori-cjk.github.io/recite/'
+  reciteUrl: 'https://kotori-cjk.github.io/recite/',
+  trainingUrl: 'https://seika-dsa-training.workspace-730541.chatgpt.site/'
 });
 
 export const LOCAL_STUDY_BASE = 'http://127.0.0.1:8000/';
@@ -21,9 +22,19 @@ export function spaceRelativePath(url) {
   return root ? url.pathname.slice(root.pathname.length) : null;
 }
 
+export function onlineTrainingUrl(url) {
+  if (globalThis.SPACE_PUBLIC !== true || url.hash) return '';
+  const localPath = url.origin === new URL(LOCAL_STUDY_BASE).origin ? url.pathname.slice(1) : null;
+  const path = spaceRelativePath(url) ?? localPath;
+  return /^(cs-learning\/?|cs-learning\/index\.html)$/.test(path || '')
+    ? new URL(url.search || './', SITE_CONFIG.trainingUrl).href : '';
+}
+
 export function subjectCardUrl(href, privateBase) {
   if (!href) return '';
   const url = new URL(href);
+  const training = onlineTrainingUrl(url);
+  if (training) return training;
   const path = spaceRelativePath(url);
   if (path === '' || path === 'index.html') return '';
   const privateDirectory = /^(algorithm|cs-learning|ai-recite)(\/|$)/.exec(path || '');

@@ -1,12 +1,13 @@
 import { findStudySubject, LEGACY_SUBJECTS, resourceUrl } from '../subjects.js?v=5';
 import {
-  SITE_CONFIG, LOCAL_STUDY_BASE, savedPrivateStudyBase, spaceRoomUrl, spaceRelativePath, subjectCardUrl
-} from '../site-config.js?v=house-1';
+  SITE_CONFIG, LOCAL_STUDY_BASE, onlineTrainingUrl, savedPrivateStudyBase, spaceRoomUrl, spaceRelativePath, subjectCardUrl
+} from '../site-config.js?v=dsa-online-1';
 
 const space = new URL('../', import.meta.url);
 const privateSpace = globalThis.SPACE_PUBLIC !== true;
 const loopback = privateSpace && ['127.0.0.1', 'localhost', '[::1]'].includes(space.hostname);
 const studyBase = privateSpace ? space.href : savedPrivateStudyBase() || LOCAL_STUDY_BASE;
+const training = onlineTrainingUrl(new URL('cs-learning/', space));
 
 const roomDecor = {
   'math-ode': ['数', 'b3c17f', '778057', '68784d', '方程书桌'],
@@ -36,7 +37,7 @@ export const ROOMS = LEGACY_SUBJECTS.map(({ id, name, category }, index) => {
 export const PROJECTS = [
   { id: 'recite', title: '课程背诵', accent: 'c5ae83', door: '775344', match: /课程背诵|\/recite\/?(?:[?#]|$)/i, fallback: SITE_CONFIG.reciteUrl },
   { id: 'cs-learning', title: '数算训练', accent: '99b6a2', door: '4a6658', match: /cs[\s-]*learning|数算训练/i,
-    fallback: new URL('cs-learning/', studyBase).href },
+    fallback: training || new URL('cs-learning/', studyBase).href },
   { id: 'luogu', title: '洛谷学习计划', accent: '97bbc4', door: '4c6572', match: /洛谷学习计划|luogu-journey/i,
     fallback: new URL('../luogu-journey/', SITE_CONFIG.spaceUrl).href }
 ];
@@ -71,6 +72,8 @@ function configuredUrl(raw, localOnly = false) {
   const href = resourceUrl(raw);
   if (!href) return '';
   const url = new URL(href);
+  const trainingUrl = onlineTrainingUrl(url);
+  if (trainingUrl) return trainingUrl;
   const path = spaceRelativePath(url);
   const privatePage = /^(algorithm|cs-learning|ai-recite)(\/|$)/.test(path || '');
   if (localOnly || privatePage) {
@@ -82,6 +85,8 @@ function configuredUrl(raw, localOnly = false) {
 }
 
 async function availableLocal(title, path) {
+  const trainingUrl = onlineTrainingUrl(new URL(path, space));
+  if (trainingUrl) return [title, trainingUrl];
   if (!loopback) return null;
   const url = new URL(path, space);
   try {

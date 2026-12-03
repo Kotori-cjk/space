@@ -4,8 +4,8 @@ import {
 } from './subjects.js?v=5';
 import {
   SITE_CONFIG, LOCAL_STUDY_BASE, PRIVATE_STUDY_URL_KEY,
-  parsePrivateStudyBase, savedPrivateStudyBase, subjectCardUrl
-} from './site-config.js?v=house-1';
+  onlineTrainingUrl, parsePrivateStudyBase, savedPrivateStudyBase, subjectCardUrl
+} from './site-config.js?v=dsa-online-1';
 import { driveSync } from './sync/google-drive-sync.js?v=agent-notes-1';
 import { agentNoteError, appendAgentNote, isAgentNote, mergeNotesByDay, selectNotesByDay } from './sync/agent-notes.js';
 import { setupAgentNotes } from './sync/agent-note-bridge.js';
@@ -588,6 +588,7 @@ function renderSubjectNav() {
       const href = resourceUrl(link.url);
       if (!href) continue;
       const url = new URL(href);
+      const onlineTraining = onlineTrainingUrl(url);
       const sourceRoot = [SPACE_ROOT, SITE_CONFIG.spaceUrl].find(root => url.href.startsWith(root));
       let path = sourceRoot ? url.pathname.slice(new URL(sourceRoot).pathname.length) : '';
       const privateDefault = privateDefaults.find(({ dataset }) =>
@@ -598,17 +599,18 @@ function renderSubjectNav() {
         if (privateDefault && path + '/' === privateDefault.dataset.privateProject) path += '/';
       }
       if (path === 'cs-learning/index.html') path = 'cs-learning/';
-      const title = path === 'cs-learning/' && !url.hash && /^cs learning$/i.test(link.title.trim())
+      const title = (onlineTraining || (path === 'cs-learning/' && !url.hash)) && /^cs learning$/i.test(link.title.trim())
         ? '数算训练' : link.title;
-      const target = (link.localOnly || privateDefault) && sourceRoot
-        ? new URL('./' + path + url.search + url.hash, studyBase).href : href;
+      const target = onlineTraining || ((link.localOnly || privateDefault) && sourceRoot
+        ? new URL('./' + path + url.search + url.hash, studyBase).href : href);
       customTargets.add(target);
       nav.insertAdjacentHTML('beforeend', `<a class="subject-btn subject-link custom-project-link"
         href="${escHtml(target)}"><span class="seika-door-icon" aria-hidden="true"></span>${escHtml(title)} ↗</a>`);
     }
     for (const link of privateDefaults) {
       const studyBase = studyBaseFor(link);
-      const target = studyBase ? new URL(link.dataset.privateProject, studyBase).href : '';
+      const onlineTraining = onlineTrainingUrl(new URL(link.dataset.privateProject, SPACE_ROOT));
+      const target = onlineTraining || (studyBase ? new URL(link.dataset.privateProject, studyBase).href : '');
       link.hidden = !target || customTargets.has(target);
       if (link.hidden) link.removeAttribute('href');
       else link.href = target;
@@ -1255,7 +1257,7 @@ function savePrivateStudyBase() {
   renderedCatalog = undefined;
   renderedProjects = undefined;
   renderSubjectNav();
-  showToast(base ? '已保存私有学习入口' : '数算训练已恢复为本机入口');
+  showToast(base ? '已保存私有学习入口' : '已清除私有站点地址');
 }
 function closeSettings() {
   state.settings.obsidianVault = document.getElementById('set-obsidian-vault').value.trim()||'Obsidian Vault';
