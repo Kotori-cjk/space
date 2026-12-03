@@ -597,11 +597,14 @@ function renderSubjectNav() {
         if (!studyBase) continue;
         if (privateDefault && path + '/' === privateDefault.dataset.privateProject) path += '/';
       }
+      if (path === 'cs-learning/index.html') path = 'cs-learning/';
+      const title = path === 'cs-learning/' && !url.hash && /^cs learning$/i.test(link.title.trim())
+        ? '数算训练' : link.title;
       const target = (link.localOnly || privateDefault) && sourceRoot
         ? new URL('./' + path + url.search + url.hash, studyBase).href : href;
       customTargets.add(target);
       nav.insertAdjacentHTML('beforeend', `<a class="subject-btn subject-link custom-project-link"
-        href="${escHtml(target)}"><span class="seika-door-icon" aria-hidden="true"></span>${escHtml(link.title)} ↗</a>`);
+        href="${escHtml(target)}"><span class="seika-door-icon" aria-hidden="true"></span>${escHtml(title)} ↗</a>`);
     }
     for (const link of privateDefaults) {
       const studyBase = studyBaseFor(link);
@@ -1252,7 +1255,7 @@ function savePrivateStudyBase() {
   renderedCatalog = undefined;
   renderedProjects = undefined;
   renderSubjectNav();
-  showToast(base ? '已保存私有学习入口' : 'CS Learning 已恢复为本机入口');
+  showToast(base ? '已保存私有学习入口' : '数算训练已恢复为本机入口');
 }
 function closeSettings() {
   state.settings.obsidianVault = document.getElementById('set-obsidian-vault').value.trim()||'Obsidian Vault';

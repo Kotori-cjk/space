@@ -20,7 +20,7 @@ const roomDecor = {
 
 const localCourses = {
   'cs-ics': [['ICS 章节目录', 'cs-learning/#ics'], ['位思维 Lab', 'cs-learning/ics/chapter-02/bit-thinking-lab/']],
-  'cs-dsa': [['数算逐课目录', 'cs-learning/dsa/']]
+  'cs-dsa': [['数算训练', 'cs-learning/'], ['数算逐课目录', 'cs-learning/dsa/']]
 };
 
 export const ROOMS = LEGACY_SUBJECTS.map(({ id, name, category }, index) => {
@@ -35,7 +35,7 @@ export const ROOMS = LEGACY_SUBJECTS.map(({ id, name, category }, index) => {
 
 export const PROJECTS = [
   { id: 'recite', title: '课程背诵', accent: 'c5ae83', door: '775344', match: /课程背诵|\/recite\/?(?:[?#]|$)/i, fallback: SITE_CONFIG.reciteUrl },
-  { id: 'cs-learning', title: 'CS Learning', accent: '99b6a2', door: '4a6658', match: /cs[\s-]*learning/i,
+  { id: 'cs-learning', title: '数算训练', accent: '99b6a2', door: '4a6658', match: /cs[\s-]*learning|数算训练/i,
     fallback: new URL('cs-learning/', studyBase).href },
   { id: 'luogu', title: '洛谷学习计划', accent: '97bbc4', door: '4c6572', match: /洛谷学习计划|luogu-journey/i,
     fallback: new URL('../luogu-journey/', SITE_CONFIG.spaceUrl).href }
