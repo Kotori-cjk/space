@@ -10,6 +10,7 @@ const paths = [
   'luogu-login.html', 'luogu-gate-config.js', 'login.js', 'login.css',
   'site-config.js', 'sync-config.js', 'sync/github-gist-sync.bundle.js',
   'sync/sync-core.js', 'sync/google-drive-sync.js',
+  'sync/agent-notes.js', 'sync/agent-note-bridge.js',
   'task-notification-sw.js', 'politics-recite/index.html',
   'code-analysis/index.html', 'code-analysis/app.js', 'code-analysis/style.css',
   'theme/seika.css', 'theme/seika.js', 'theme/avatar.webp', 'theme/banner.webp',

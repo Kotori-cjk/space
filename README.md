@@ -162,6 +162,19 @@ npm run preview
 
 ## 跨设备同步与前端门禁
 
+### 用 Codex 或 Antigravity 写笔记
+
+在 Space 仓库运行 `node scripts/agent-notes.mjs setup`。用桌面版 Chrome 或 Edge 打开 Space，连接 Google Drive，然后在「设置 → Agent 笔记」选择命令输出的收件目录。保持该标签页开启。刷新页面后需重新开启收件。
+
+在 Space 仓库中，Codex 和 Antigravity 可使用 [space-notes skill](.agents/skills/space-notes/SKILL.md)。也可直接调用 CLI。
+
+```powershell
+node scripts/agent-notes.mjs subjects
+node scripts/agent-notes.mjs append --subject ID --title "章节小结" --file "草稿.md"
+```
+
+成功回执包含笔记 ID 和 `synced:true`。Drive 未连接或授权过期会返回 `DRIVE_NOT_CONNECTED`。CLI 通过本机目录传输 JSON，由 Space 使用当前授权保存到 Drive 的应用数据目录。写入只追加指定笔记。自定义学科中通过 Agent 写入的笔记也随 Drive 同步，另一台设备需导入同一份学科目录才能看到对应抽屉。
+
 <details>
 <summary><b>Google Drive 跨设备同步说明</b></summary>
 

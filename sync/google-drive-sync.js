@@ -1,4 +1,5 @@
 import { decideSync, snapshotHash } from './sync-core.js';
+import { agentNoteError, appendAgentNote } from './agent-notes.js';
 
 const DRIVE_ORIGIN = 'https://www.googleapis.com';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -81,7 +82,7 @@ async function drive(path, { method = 'GET', headers, body } = {}) {
   });
   if (response.status === 401) {
     disconnect('Google 授权已过期，请重新连接。');
-    throw new Error('Google 授权已过期，请重新连接。');
+    throw agentNoteError('DRIVE_NOT_CONNECTED', 'Google 授权已过期，请重新连接。');
   }
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
@@ -119,15 +120,10 @@ function revision(file) { return file ? `${file.id}:${file.version}` : ''; }
 
 async function verifyRemote(file) {
   const current = await findRemote();
-  if (revision(current) !== revision(file)) throw new Error('Drive 数据已在另一台设备更新，请重新检查同步。');
+  if (revision(current) !== revision(file)) throw agentNoteError('DRIVE_CONFLICT', 'Drive 数据已在另一台设备更新，请重新检查同步。');
 }
 
-async function upload(snapshot, file, albumEnabled) {
-  const payload = { kind:'kotori-seika-space', schemaVersion:1, ...snapshot };
-  if (file && !albumEnabled) {
-    const previous = await readRemote(file);
-    if (previous.album) payload.album = previous.album;
-  }
+async function upload(payload, file) {
   const media = new Blob([JSON.stringify(payload)], { type:'application/json' });
   await verifyRemote(file);
   const idPath = file ? `/${encodeURIComponent(file.id)}` : '';
@@ -169,7 +165,7 @@ async function run(mode = 'sync') {
   try {
     const bridge = window.SpaceDataBridge;
     const albumEnabled = includeBackgrounds();
-    const options = { includeBackgrounds:albumEnabled };
+    const options = { includeBackgrounds:albumEnabled, includeAgentNotes:true };
     const snapshot = await bridge.exportSnapshot(options);
     const localHash = await snapshotHash(snapshot);
     const file = await findRemote();
@@ -190,7 +186,12 @@ async function run(mode = 'sync') {
       if (!window.confirm(message)) { setStatus('已取消同步操作。'); return; }
     }
     if (action === 'upload') {
-      const updated = await upload(snapshot, file, albumEnabled);
+      const payload = { kind:'kotori-seika-space', schemaVersion:1, ...snapshot };
+      if (file && !albumEnabled) {
+        const previous = await readRemote(file);
+        if (previous.album) payload.album = previous.album;
+      }
+      const updated = await upload(payload, file);
       if (isActive() && account) storeMeta(updated, localHash, albumEnabled);
     }
     if (action === 'pull') {
@@ -207,6 +208,52 @@ async function run(mode = 'sync') {
     setStatus(action === 'upload' ? '本机数据已同步到 Drive。' : action === 'pull' ? '已载入 Google Drive 数据。' : '已与 Google Drive 同步。', 'ok');
   } catch (error) {
     setStatus(error.message, 'error');
+  } finally { busy = false; render(); }
+}
+
+function requireAgentConnection() {
+  if (!isActive() || !connected()) {
+    throw agentNoteError('DRIVE_NOT_CONNECTED', '请在此 Space 标签页连接 Google Drive 后重试。');
+  }
+  if (!navigator.onLine) throw agentNoteError('OFFLINE', '浏览器当前离线。');
+  if (busy) throw agentNoteError('DRIVE_BUSY', 'Drive 同步正在进行，请稍后重试。');
+}
+
+async function appendNote({ subjectId, date, note }, commit) {
+  requireAgentConnection();
+  busy = true;
+  render();
+  setStatus('正在将 Agent 笔记保存到 Google Drive…');
+  try {
+    const file = await findRemote();
+    const albumEnabled = includeBackgrounds();
+    const meta = readMeta(albumEnabled);
+    const options = { includeBackgrounds:albumEnabled, includeAgentNotes:true };
+    const snapshot = file && meta.revision === revision(file) && await window.SpaceDataBridge.exportSnapshot(options);
+    const aligned = snapshot && meta.localHash === await snapshotHash(snapshot);
+    const payload = file ? await readRemote(file) : {
+      kind:'kotori-seika-space', schemaVersion:1, agentNotesOnly:true, data:{ notes:{} }, images:{}
+    };
+    const saved = appendAgentNote(payload.data.notes ||= {}, subjectId, date, note);
+    let updated = file;
+    if (saved.added) updated = await upload(payload, file);
+    else await verifyRemote(file);
+    try {
+      commit(saved.date, saved.note);
+    } catch {
+      throw agentNoteError('CLOUD_SAVED_LOCAL_FAILED', '笔记已保存到 Drive，本机保存失败。可用同一请求 ID 重试。');
+    }
+    if (aligned && isActive() && account && includeBackgrounds() === albumEnabled) {
+      try {
+        appendAgentNote(snapshot.data.notes, subjectId, saved.date, saved.note);
+        storeMeta(updated, await snapshotHash(snapshot), albumEnabled);
+      } catch { /* Keep the previous baseline. */ }
+    }
+    setStatus('Agent 笔记已保存到本机和 Google Drive。', 'ok');
+    return { noteId:note.id, subjectId, date:saved.date, synced:true };
+  } catch (error) {
+    setStatus(error.message, 'error');
+    throw error;
   } finally { busy = false; render(); }
 }
 
@@ -268,6 +315,8 @@ function schedule() {
 
 export const driveSync = Object.freeze({
   get busy() { return busy; },
+  requireAgentConnection,
+  appendNote,
   schedule,
   requireDirection() { localStorage.removeItem(META_KEY); },
   scheduleAlbum() { if (isActive() && includeBackgrounds()) schedule(); },

@@ -186,6 +186,12 @@
                     </div>
                 </div>
                 <div class="settings-group">
+                    <h3>Agent 笔记</h3>
+                    <p class="upload-hint">选择本机的 space-agent-inbox 目录，保持此标签页开启，并连接 Google Drive。</p>
+                    <button id="agent-notes-toggle" class="btn btn-secondary btn-sm" type="button">选择 Agent 收件目录</button>
+                    <p id="agent-notes-status" class="upload-hint" role="status">Agent 收件已关闭。</p>
+                </div>
+                <div class="settings-group">
                     <h3>💾 数据管理</h3>
                     <p class="empty-hint">备份包含学科目录、页面、附件、笔记和任务。</p>
                     <div class="data-actions">
@@ -207,7 +213,7 @@
     <script src="sync/github-gist-sync.bundle.js?v=sync-provider-1"></script>
     <button class="bg-view-exit" id="bg-view-exit">🖼️ 点击或按 Esc 退出观赏</button>
     <div class="save-toast" id="save-toast"></div>
-    <script type="module" src="app.js?v=house-room-1"></script>
+    <script type="module" src="app.js?v=agent-notes-1"></script>
     <script type="module">
         import { SITE_CONFIG } from './site-config.js';
         document.getElementById('public-recite-link').href = SITE_CONFIG.reciteUrl;

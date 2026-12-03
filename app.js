@@ -6,7 +6,9 @@ import {
   SITE_CONFIG, LOCAL_STUDY_BASE, PRIVATE_STUDY_URL_KEY,
   parsePrivateStudyBase, savedPrivateStudyBase, subjectCardUrl
 } from './site-config.js?v=house-1';
-import { driveSync } from './sync/google-drive-sync.js?v=1';
+import { driveSync } from './sync/google-drive-sync.js?v=agent-notes-1';
+import { agentNoteError, appendAgentNote, isAgentNote, mergeNotesByDay, selectNotesByDay } from './sync/agent-notes.js';
+import { setupAgentNotes } from './sync/agent-note-bridge.js';
 
 const EMOJIS = ['✿','❀','🌸','⭐','💫','🎀','🦋','🌙'];
 const CATEGORY_ICONS = { 数学:'📐', 物理:'⚛️', 计算机:'💻', AI:'🤖' };
@@ -207,8 +209,7 @@ async function migrateImages() {
 /* ===== Utils ===== */
 function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function now() { return new Date().toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); }
-function today() {
-  const date = new Date();
+function today(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 let saveTimer = null;
@@ -260,7 +261,7 @@ function renderMarkdown(text) {
   return escHtml(text).replace(/\n/g,'<br>');
 }
 
-function renderLocalPage(target, text) {
+function safeMarkdown(text, allowRemoteImages = false) {
   const template = document.createElement('template');
   template.innerHTML = renderMarkdown(text);
   const allowed = new Set('A BLOCKQUOTE BR CODE DD DEL DIV DL DT EM H1 H2 H3 H4 H5 H6 HR IMG INPUT LI OL P PRE S SPAN STRONG TABLE TBODY TD TH THEAD TR UL'.split(' '));
@@ -279,8 +280,10 @@ function renderLocalPage(target, text) {
       element.rel = 'noreferrer';
     }
     if (element.tagName === 'IMG') {
-      if (!/^data:image\/(png|jpeg|gif|webp|avif);base64,[\w+/=]+$/i.test(src)) { element.replaceWith(alt); continue; }
-      element.src = src;
+      const inline = /^data:image\/(png|jpeg|gif|webp|avif);base64,[\w+/=]+$/i.test(src);
+      const source = inline ? src : allowRemoteImages && src ? resourceUrl(src) : '';
+      if (!source) { element.replaceWith(alt); continue; }
+      element.src = source;
       element.alt = alt;
     }
     if (element.tagName === 'INPUT') {
@@ -291,7 +294,10 @@ function renderLocalPage(target, text) {
     }
     if (math) element.className = 'math-block';
   }
-  target.replaceChildren(template.content);
+  return template;
+}
+function renderLocalPage(target, text) {
+  target.replaceChildren(safeMarkdown(text).content);
   renderLatex(target);
 }
 function renderLatex(root) {
@@ -732,7 +738,7 @@ function renderNotes(subj) {
             <button class="note-fold" data-note-fold='${JSON.stringify({subj,date,idx:realIdx})}'>${n.collapsed ? '展开' : '折叠'}</button>
           </div>
         </div>
-        <div class="note-body">${renderMarkdown(n.content)}${renderStickerStrip(n.stickers)}</div>
+        <div class="note-body">${safeMarkdown(n.content, true).innerHTML}${renderStickerStrip(n.stickers)}</div>
         <button class="note-delete" data-note-del='${JSON.stringify({subj,date,idx:realIdx})}'>✕</button>
       </div>`;
     });
@@ -1363,10 +1369,30 @@ function legacyEntries(entries) {
   return Object.fromEntries(Object.entries(entries || {}).filter(([id]) => !isLocalSubject(id)));
 }
 
+function commitAgentNote(subjectId, date, note) {
+  const notes = { ...state.notes, [subjectId]:structuredClone(state.notes[subjectId] || {}) };
+  appendAgentNote(notes, subjectId, date, note);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, notes }));
+  state.notes = notes;
+  updateSaveStatus(true);
+  if (state.currentView === subjectId) {
+    const editor = document.querySelector('.note-input-area');
+    renderNotes(subjectId);
+    if (editor) document.querySelector('.note-input-area').replaceWith(editor);
+  }
+}
+
 window.SpaceDataBridge = Object.freeze({
   get syncProvider() { return syncProvider(); },
-  async exportSnapshot({ includeImages = true, includeBackgrounds = false } = {}) {
+  async exportSnapshot({ includeImages = true, includeBackgrounds = false, includeAgentNotes = false } = {}) {
     const notes = legacyEntries(state.notes);
+    if (includeAgentNotes) {
+      for (const [id, days] of Object.entries(state.notes)) {
+        if (!isLocalSubject(id)) continue;
+        const selected = selectNotesByDay(days, isAgentNote);
+        if (Object.keys(selected).length) notes[id] = selected;
+      }
+    }
     const tasks = state.tasks.filter(task => !isLocalSubject(task.subject));
     const allImages = includeImages ? await idbGetAll() : {};
     const images = {};
@@ -1394,7 +1420,7 @@ window.SpaceDataBridge = Object.freeze({
     }
     return snapshot;
   },
-  async importSnapshot(snapshot, { includeBackgrounds = false } = {}) {
+  async importSnapshot(snapshot, { includeBackgrounds = false, includeAgentNotes = false } = {}) {
     if (snapshot?.kind !== 'kotori-seika-space' || snapshot?.schemaVersion !== 1 || !snapshot?.data) {
       throw new Error('云端同步数据格式不受支持。');
     }
@@ -1405,6 +1431,19 @@ window.SpaceDataBridge = Object.freeze({
       notes:legacyEntries(notes), subjectLinks:legacyEntries(subjectLinks),
       _images:{ ...(snapshot.images || {}) }
     };
+    if (includeAgentNotes) {
+      if (snapshot.agentNotesOnly) {
+        data.notes = Object.fromEntries(Object.entries(notes || {}).map(([id, days]) => [
+          id, mergeNotesByDay(state.notes[id], selectNotesByDay(days, isAgentNote))
+        ]));
+      } else {
+        for (const id of new Set([...Object.keys(state.notes), ...Object.keys(notes || {})])) {
+          if (!isLocalSubject(id)) continue;
+          data.notes[id] = mergeNotesByDay(selectNotesByDay(state.notes[id], note => !isAgentNote(note)),
+            selectNotesByDay(notes?.[id], isAgentNote));
+        }
+      }
+    }
     if (incomingTasks) data.tasks = [...incomingTasks, ...localTasks];
     if (Array.isArray(settings?.musicIds)) data.settings = { musicIds: settings.musicIds };
     const album = snapshot.album;
@@ -1567,7 +1606,7 @@ function setupEvents() {
       const ta = document.getElementById('note-textarea');
       const pv = document.getElementById('note-preview');
       if (pv.style.display==='none') {
-        pv.innerHTML=renderMarkdown(ta.value); renderLatex(pv); pv.style.display='block'; ta.style.display='none';
+        pv.replaceChildren(safeMarkdown(ta.value, true).content); renderLatex(pv); pv.style.display='block'; ta.style.display='none';
         e.target.textContent='✏️ 编辑';
       } else {
         pv.style.display='none'; ta.style.display=''; e.target.textContent='👁 预览';
@@ -2058,6 +2097,23 @@ async function init() {
   window.addEventListener('beforeunload', () => save({ sync:false }));
   setInterval(() => { save({ sync:false }); refreshDeadlines(); }, 30000);
   setupSyncProviders();
+  setupAgentNotes({
+    subjects: () => subjectLibrary.subjects.filter(subject => !subject.archived && !resourceUrl(subject.url))
+      .map(({ id, name }) => ({ id, name })),
+    append: ({ id, subjectId, title, content, createdAt }) => {
+      driveSync.requireAgentConnection();
+      const subject = subjectById(subjectId);
+      if (!subject || subject.archived || resourceUrl(subject.url)) {
+        throw agentNoteError('SUBJECT_NOT_FOUND', '找不到可写入笔记的学科。');
+      }
+      const date = new Date(createdAt);
+      const note = { id:'agent-' + id, title, content, stickers:[], time:date.toLocaleString('zh-CN', {
+        year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'
+      }) };
+      return driveSync.appendNote({ subjectId, date:today(date), note },
+        (savedDate, savedNote) => commitAgentNote(subjectId, savedDate, savedNote));
+    }
+  });
   await window.spaceSync?.init();
 }
 document.addEventListener('DOMContentLoaded', () => init());
