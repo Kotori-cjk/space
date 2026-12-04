@@ -1,11 +1,9 @@
-import { agentNoteError, validRequestId } from './agent-notes.js';
+import { MAX_AGENT_REQUEST_BYTES, agentNoteError, validRequestId } from './agent-notes.js?v=2';
 
 const INBOX = 'space-agent-inbox';
-const MAX_REQUEST_BYTES = 320 * 1024;
-
 async function readRequest(handle, id) {
   const file = await handle.getFile();
-  if (file.size > MAX_REQUEST_BYTES) throw agentNoteError('INVALID_REQUEST', '笔记请求超过大小限制。');
+  if (file.size > MAX_AGENT_REQUEST_BYTES) throw agentNoteError('INVALID_REQUEST', '笔记请求超过 12 MiB。');
   let request;
   try { request = JSON.parse(await file.text()); } catch {
     throw agentNoteError('INVALID_REQUEST', '笔记请求必须是 JSON。');
@@ -20,13 +18,24 @@ async function readRequest(handle, id) {
 
 async function processRequest(request, handlers) {
   if (request.action === 'subjects') return { subjects:handlers.subjects() };
-  const { subjectId, title, content } = request;
+  if (request.action === 'status') {
+    handlers.requireConnection();
+    return { connected:true, protocol:2 };
+  }
+  const { subjectId, title, content, category = '', images = {} } = request;
   if (request.action !== 'append' || typeof subjectId !== 'string' || typeof title !== 'string' ||
       typeof content !== 'string' || !(title.trim() || content.trim()) || title.length > 240 ||
-      content.length > 64000) {
+      content.length > 64000 || typeof category !== 'string' || category.length > 60 ||
+      category.trim() === '未分类' || !images || typeof images !== 'object' || Array.isArray(images)) {
     throw agentNoteError('INVALID_REQUEST', '请提供有效的学科 ID、标题和 Markdown 正文。');
   }
-  return handlers.append({ ...request, title:title.trim(), content:content.trim() });
+  const refs = new Set([...content.matchAll(/\(idb:(agent-image-[a-f0-9]{64})\)/g)].map(match => match[1]));
+  if (refs.size !== Object.keys(images).length || Object.entries(images).some(([key, value]) =>
+    !refs.has(key) || typeof value !== 'string' ||
+    !/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(value))) {
+    throw agentNoteError('INVALID_IMAGES', '请提交正文引用的原图，支持 PNG、JPEG、WebP 和 GIF。');
+  }
+  return handlers.append({ ...request, title:title.trim(), category:category.trim(), images });
 }
 
 async function resultExists(directory, name) {

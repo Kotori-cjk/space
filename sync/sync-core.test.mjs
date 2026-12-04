@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decideSync, snapshotHash, stableStringify } from './sync-core.js';
-import { appendAgentNote, isAgentNote, mergeNotesByDay, selectNotesByDay } from './agent-notes.js';
+import { appendAgentNote, isAgentNote, mergeAgentEntry, mergeNotesByDay, resolveAgentCategory, selectNotesByDay } from './agent-notes.js';
 
 test('stableStringify ignores object key order', () => {
   assert.equal(stableStringify({ b: 2, a: { d: 4, c: 3 } }), stableStringify({ a: { c: 3, d: 4 }, b: 2 }));
@@ -27,6 +27,33 @@ test('Drive sync can transfer Agent notes without including local notes of a cus
   const cloud = selectNotesByDay(days, isAgentNote);
   assert.deepEqual(cloud, { [date]:[agent] });
   assert.deepEqual(mergeNotesByDay({ [date]:[local] }, cloud), days);
+});
+
+test('Agent import carries the category and original image into the Drive snapshot once', () => {
+  const category = { id:'existing-category', name:'已有分类' };
+  const previous = { id:'existing', title:'旧笔记', categoryId:category.id };
+  const date = '2026-12-03';
+  const snapshot = {
+    data:{ notes:{ subject:{ [date]:[previous] } }, noteCategories:{ subject:[category] }, tasks:[{ id:'task' }] },
+    images:{ old:'previous content' }, album:{ backgrounds:['old'] }
+  };
+  const image = 'data:image/png;base64,AAECAw==';
+  const entry = {
+    subjectId:'subject', date,
+    category:resolveAgentCategory('分类', 'request', [], snapshot.data.noteCategories.subject),
+    note:{ id:'agent-request', title:'新笔记', content:'\n![](idb:new)\n', categoryId:'agent-category-request' },
+    images:{ new:image }
+  };
+  assert.equal(mergeAgentEntry(snapshot, entry).changed, true);
+  assert.equal(mergeAgentEntry(snapshot, { ...entry, date:'2026-12-04' }).changed, false);
+  assert.deepEqual(snapshot.data.notes.subject, { [date]:[previous, entry.note] });
+  assert.deepEqual(snapshot.data.noteCategories.subject, [category, entry.category]);
+  assert.deepEqual(snapshot.images, { old:'previous content', new:image });
+  assert.deepEqual(snapshot.album.backgrounds, ['old']);
+  assert.deepEqual(snapshot.data.tasks, [{ id:'task' }]);
+  assert.throws(() => mergeAgentEntry(snapshot, { ...entry, images:{ new:'different' } }), { code:'IMAGE_CONFLICT' });
+  assert.throws(() => resolveAgentCategory(category.name, 'request', [category], [{ ...category, id:'other' }]),
+    { code:'CATEGORY_CONFLICT' });
 });
 
 test('snapshotHash is deterministic', async () => {

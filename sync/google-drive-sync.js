@@ -1,5 +1,5 @@
 import { decideSync, snapshotHash } from './sync-core.js';
-import { agentNoteError, appendAgentNote } from './agent-notes.js';
+import { agentNoteError, mergeAgentEntry, resolveAgentCategory } from './agent-notes.js?v=2';
 
 const DRIVE_ORIGIN = 'https://www.googleapis.com';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -219,7 +219,7 @@ function requireAgentConnection() {
   if (busy) throw agentNoteError('DRIVE_BUSY', 'Drive 同步正在进行，请稍后重试。');
 }
 
-async function appendNote({ subjectId, date, note }, commit) {
+async function appendNote({ subjectId, date, note, categoryName, localCategories, images }, commit) {
   requireAgentConnection();
   busy = true;
   render();
@@ -234,23 +234,28 @@ async function appendNote({ subjectId, date, note }, commit) {
     const payload = file ? await readRemote(file) : {
       kind:'kotori-seika-space', schemaVersion:1, agentNotesOnly:true, data:{ notes:{} }, images:{}
     };
-    const saved = appendAgentNote(payload.data.notes ||= {}, subjectId, date, note);
+    const category = resolveAgentCategory(categoryName, note.id.slice(6), localCategories,
+      payload.data.noteCategories?.[subjectId] || []);
+    if (category) note.categoryId = category.id;
+    const entry = { subjectId, date, note, category, images };
+    const saved = mergeAgentEntry(payload, entry);
     let updated = file;
-    if (saved.added) updated = await upload(payload, file);
+    if (saved.changed) updated = await upload(payload, file);
     else await verifyRemote(file);
+    const savedEntry = { ...entry, date:saved.date, note:saved.note };
     try {
-      commit(saved.date, saved.note);
+      await commit(savedEntry);
     } catch {
       throw agentNoteError('CLOUD_SAVED_LOCAL_FAILED', '笔记已保存到 Drive，本机保存失败。可用同一请求 ID 重试。');
     }
     if (aligned && isActive() && account && includeBackgrounds() === albumEnabled) {
       try {
-        appendAgentNote(snapshot.data.notes, subjectId, saved.date, saved.note);
+        mergeAgentEntry(snapshot, savedEntry);
         storeMeta(updated, await snapshotHash(snapshot), albumEnabled);
       } catch { /* Keep the previous baseline. */ }
     }
     setStatus('Agent 笔记已保存到本机和 Google Drive。', 'ok');
-    return { noteId:note.id, subjectId, date:saved.date, synced:true };
+    return { noteId:note.id, subjectId, date:saved.date, category:category?.name, imageCount:Object.keys(images).length, synced:true };
   } catch (error) {
     setStatus(error.message, 'error');
     throw error;

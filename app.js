@@ -6,9 +6,9 @@ import {
   SITE_CONFIG, LOCAL_STUDY_BASE, PRIVATE_STUDY_URL_KEY,
   onlineTrainingUrl, parsePrivateStudyBase, savedPrivateStudyBase, subjectCardUrl
 } from './site-config.js?v=dsa-online-1';
-import { driveSync } from './sync/google-drive-sync.js?v=agent-notes-1';
-import { agentNoteError, appendAgentNote, isAgentNote, mergeNotesByDay, selectNotesByDay } from './sync/agent-notes.js';
-import { setupAgentNotes } from './sync/agent-note-bridge.js';
+import { driveSync } from './sync/google-drive-sync.js?v=agent-notes-2';
+import { agentNoteError, isAgentNote, mergeAgentEntry, mergeNotesByDay, selectNotesByDay } from './sync/agent-notes.js?v=2';
+import { setupAgentNotes } from './sync/agent-note-bridge.js?v=2';
 
 const EMOJIS = ['✿','❀','🌸','⭐','💫','🎀','🦋','🌙'];
 const CATEGORY_ICONS = { 数学:'📐', 物理:'⚛️', 计算机:'💻', AI:'🤖' };
@@ -1530,11 +1530,21 @@ function legacyEntries(entries) {
   return Object.fromEntries(Object.entries(entries || {}).filter(([id]) => !isLocalSubject(id)));
 }
 
-function commitAgentNote(subjectId, date, note) {
-  const notes = { ...state.notes, [subjectId]:structuredClone(state.notes[subjectId] || {}) };
-  appendAgentNote(notes, subjectId, date, note);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, notes }));
-  state.notes = notes;
+async function commitAgentNote(entry) {
+  const { subjectId, images } = entry;
+  for (const [key, image] of Object.entries(images)) {
+    if (imageCache[key] && imageCache[key] !== image) throw new Error('图片 ID 冲突。');
+    await idbPut(key, image);
+    imageCache[key] = image;
+  }
+  const data = {
+    notes:{ ...state.notes, [subjectId]:structuredClone(state.notes[subjectId] || {}) },
+    noteCategories:{ ...state.noteCategories }
+  };
+  mergeAgentEntry({ data, images }, entry);
+  const nextState = { ...state, ...data };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+  state = nextState;
   updateSaveStatus(true);
   if (state.currentView === subjectId) {
     const editor = document.querySelector('.note-input-area');
@@ -1552,7 +1562,12 @@ window.SpaceDataBridge = Object.freeze({
       for (const [id, days] of Object.entries(state.notes)) {
         if (!isLocalSubject(id)) continue;
         const selected = selectNotesByDay(days, isAgentNote);
-        if (Object.keys(selected).length) notes[id] = selected;
+        if (Object.keys(selected).length) {
+          notes[id] = selected;
+          const categoryIds = new Set(Object.values(selected).flat().map(note => note.categoryId));
+          const categories = noteCategoriesFor(id).filter(category => categoryIds.has(category.id));
+          if (categories.length) noteCategories[id] = categories;
+        }
       }
     }
     const tasks = state.tasks.filter(task => !isLocalSubject(task.subject));
@@ -1606,6 +1621,12 @@ window.SpaceDataBridge = Object.freeze({
           data.notes[id] = mergeNotesByDay(selectNotesByDay(state.notes[id], note => !isAgentNote(note)),
             selectNotesByDay(notes?.[id], isAgentNote));
         }
+      }
+      for (const [id, incoming] of Object.entries(normalizeNoteCategories(noteCategories))) {
+        if (!snapshot.agentNotesOnly && !isLocalSubject(id)) continue;
+        const categories = new Map(noteCategoriesFor(id).map(category => [category.id, category]));
+        for (const category of incoming) if (!categories.has(category.id)) categories.set(category.id, category);
+        data.noteCategories[id] = [...categories.values()];
       }
     }
     if (incomingTasks) data.tasks = [...incomingTasks, ...localTasks];
@@ -2267,9 +2288,10 @@ async function init() {
   setInterval(() => { save({ sync:false }); refreshDeadlines(); }, 30000);
   setupSyncProviders();
   setupAgentNotes({
+    requireConnection:driveSync.requireAgentConnection,
     subjects: () => subjectLibrary.subjects.filter(subject => !subject.archived && !resourceUrl(subject.url))
       .map(({ id, name }) => ({ id, name })),
-    append: ({ id, subjectId, title, content, createdAt }) => {
+    append: ({ id, subjectId, title, content, category, images, createdAt }) => {
       driveSync.requireAgentConnection();
       const subject = subjectById(subjectId);
       if (!subject || subject.archived || resourceUrl(subject.url)) {
@@ -2279,8 +2301,8 @@ async function init() {
       const note = { id:'agent-' + id, title, content, stickers:[], time:date.toLocaleString('zh-CN', {
         year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'
       }) };
-      return driveSync.appendNote({ subjectId, date:today(date), note },
-        (savedDate, savedNote) => commitAgentNote(subjectId, savedDate, savedNote));
+      return driveSync.appendNote({ subjectId, date:today(date), note, categoryName:category,
+        localCategories:noteCategoriesFor(subjectId), images }, commitAgentNote);
     }
   });
   await window.spaceSync?.init();
