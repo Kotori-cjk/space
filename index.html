@@ -10,11 +10,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-    <link rel="stylesheet" href="style.css?v=sync-provider-1">
+    <link rel="stylesheet" href="style.css?v=note-categories-2">
     <link rel="stylesheet" href="theme/seika.css?v=seika-hand-1">
     <link rel="stylesheet" href="subjects.css?v=subjects-4">
     <link rel="stylesheet" href="theme/book-room/vendor/openpageflip.css">
-    <link rel="stylesheet" href="theme/book-room/folio.css?v=house-illustration-1">
+    <link rel="stylesheet" href="theme/book-room/folio.css?v=note-categories-2">
     <script src="theme/seika.js?v=subjects-4" defer></script>
     <script src="theme/book-room/vendor/openpageflip.js" defer></script>
     <script src="theme/book-room/vendor/lindenmayer.js" defer></script>
@@ -206,6 +206,19 @@
         </div>
     </div>
 
+    <dialog id="note-category-dialog" class="note-category-dialog" aria-labelledby="note-category-dialog-title" aria-describedby="note-category-dialog-description">
+        <form>
+            <h2 id="note-category-dialog-title"></h2>
+            <p id="note-category-dialog-description" hidden>分类中的笔记会移到「未分类」。</p>
+            <label>分类名称
+                <input id="note-category-name" type="text" maxlength="60" required autofocus>
+            </label>
+            <div class="note-category-dialog-actions">
+                <button type="button" class="btn btn-secondary" id="note-category-cancel">取消</button>
+                <button type="submit" class="btn btn-primary" id="note-category-confirm">保存</button>
+            </div>
+        </form>
+    </dialog>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
@@ -213,7 +226,7 @@
     <script src="sync/github-gist-sync.bundle.js?v=sync-provider-1"></script>
     <button class="bg-view-exit" id="bg-view-exit">🖼️ 点击或按 Esc 退出观赏</button>
     <div class="save-toast" id="save-toast"></div>
-    <script type="module" src="app.js?v=dsa-online-1"></script>
+    <script type="module" src="app.js?v=note-categories-2"></script>
     <script type="module">
         import { SITE_CONFIG } from './site-config.js';
         document.getElementById('public-recite-link').href = SITE_CONFIG.reciteUrl;

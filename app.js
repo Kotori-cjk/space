@@ -61,6 +61,7 @@ function idbGetAll() {
 let state = {
   currentView: 'math-ode',
   notes: {},
+  noteCategories: {},
   tasks: [],
   subjectLinks: {},
   settings: {
@@ -122,6 +123,7 @@ function load() {
       const p = JSON.parse(d);
       state = {...state, ...p, settings:{...state.settings,...(p.settings||{})},
         subjectLinks:{...state.subjectLinks,...(p.subjectLinks||{})},
+        noteCategories:normalizeNoteCategories(p.noteCategories),
         notes:{...state.notes,...(p.notes||{})}};
       if (!state.tasks) state.tasks = [];
       if (state.currentView==='math') state.currentView='math-ode';
@@ -675,6 +677,160 @@ function renderSubjectView(subj) {
   renderNotes(subj);
 }
 
+const UNCATEGORIZED_NOTE_LABEL = '未分类';
+
+function normalizeNoteCategories(value) {
+  return Object.fromEntries(Object.entries(value || {}).filter(([, list]) => Array.isArray(list)).map(([subject, list]) => {
+    const categories = new Map();
+    for (const category of list) {
+      const name = typeof category?.name === 'string' ? category.name.trim() : '';
+      if (typeof category?.id !== 'string' || !category.id.trim() || !name || name === UNCATEGORIZED_NOTE_LABEL) continue;
+      categories.set(category.id, { id:category.id, name });
+    }
+    return [subject, [...categories.values()]];
+  }));
+}
+
+function noteCategoriesFor(subj) {
+  return Object.hasOwn(state.noteCategories, subj) ? state.noteCategories[subj] : [];
+}
+
+function noteCategoryOptions(subj, selected = '') {
+  return [{ id:'', name:UNCATEGORIZED_NOTE_LABEL }, ...noteCategoriesFor(subj)].map(({ id, name }) =>
+    `<option value="${escHtml(id)}"${id === selected ? ' selected' : ''}>${escHtml(name)}</option>`
+  ).join('');
+}
+
+function updateNoteCatalog(subj, previousGroups) {
+  const catalog = document.getElementById('note-catalog-groups');
+  const opened = new Set([...(previousGroups || catalog).querySelectorAll('details')].filter(group =>
+    (group.dataset.wasOpen ?? String(group.open)) === 'true'
+  ).map(group => group.dataset.noteCategory));
+  const categories = [...noteCategoriesFor(subj), { id:'', name:UNCATEGORIZED_NOTE_LABEL }];
+  const groups = new Map(categories.map(({ id }) => [id, []]));
+  const days = state.notes[subj] || {};
+  for (const date of Object.keys(days).sort().reverse()) {
+    for (const note of (days[date] || []).slice().reverse()) {
+      (groups.get(note.categoryId) || groups.get('')).push(note);
+    }
+  }
+
+  catalog.innerHTML = categories.map(({ id, name }) => {
+    const notes = groups.get(id);
+    const entries = notes.map(note => {
+      const title = note.title || note.content?.substring(0, 20) || '无标题';
+      return `<button type="button" class="catalog-entry note-catalog-entry" data-scroll-to="${escHtml(note.id)}">${escHtml(title)}</button>`;
+    }).join('');
+    return `<details class="note-catalog-category" data-note-category="${escHtml(id)}"${opened.has(id) ? ' open' : ''}>
+      <summary><span class="note-category-name">${escHtml(name)}</span> <span class="note-category-count">${notes.length} 条</span></summary>
+      <div class="note-category-entries">${entries || '<p class="note-category-empty">暂无笔记</p>'}</div>
+      <div class="note-category-actions">
+        <button type="button" class="btn btn-secondary btn-sm" data-note-category-action="write">写笔记</button>
+        ${id ? `<button type="button" class="btn btn-secondary btn-sm" data-note-category-action="rename">重命名</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-note-category-action="remove">删除分类</button>` : ''}
+      </div>
+    </details>`;
+  }).join('');
+  filterNoteCatalog(document.getElementById('catalog-search').value);
+}
+
+function filterNoteCatalog(text) {
+  const query = text.trim().toLocaleLowerCase();
+  let found = false;
+  for (const group of document.querySelectorAll('#note-catalog-groups details')) {
+    for (const entry of group.querySelectorAll('.note-catalog-entry')) {
+      entry.hidden = !entry.textContent.toLocaleLowerCase().includes(query);
+    }
+    if (query) {
+      group.dataset.wasOpen ??= String(group.open);
+      group.hidden = !group.querySelector('.note-catalog-entry:not([hidden])');
+      group.open = !group.hidden;
+      found ||= !group.hidden;
+    } else {
+      group.hidden = false;
+      if (group.dataset.wasOpen !== undefined) {
+        group.open = group.dataset.wasOpen === 'true';
+        delete group.dataset.wasOpen;
+      }
+    }
+  }
+  document.getElementById('note-catalog-no-results').hidden = !query || found;
+}
+
+function changeNoteCategory(subj, action, id) {
+  const select = document.getElementById('note-category-input');
+  if (action === 'write') {
+    if (document.getElementById('note-textarea').dataset.editingNote) {
+      showToast('请先保存或取消正在编辑的笔记。');
+      return;
+    }
+    select.value = id;
+    document.getElementById('note-title-input').focus();
+    return;
+  }
+
+  const category = noteCategoriesFor(subj).find(item => item.id === id);
+  if (action !== 'create' && !category) return;
+  const dialog = document.getElementById('note-category-dialog');
+  const remove = action === 'remove';
+  const input = document.getElementById('note-category-name');
+  dialog.dataset.remove = String(remove);
+  dialog.dataset.subject = subj;
+  dialog.dataset.category = id || '';
+  document.getElementById('note-category-dialog-title').textContent =
+    remove ? `删除「${category.name}」？` : category ? '重命名分类' : '新建分类';
+  document.getElementById('note-category-dialog-description').hidden = !remove;
+  const field = input.closest('label');
+  field.hidden = remove;
+  input.disabled = remove;
+  input.value = category?.name || '';
+  input.setCustomValidity('');
+  const submit = document.getElementById('note-category-confirm');
+  submit.textContent = remove ? '删除分类' : '保存';
+  dialog.showModal();
+  if (remove) document.getElementById('note-category-cancel').focus();
+  else input.select();
+}
+
+function saveNoteCategory(dialog) {
+  const { subject:subj, category:id, remove } = dialog.dataset;
+  if (state.currentView !== subj) { dialog.close(); return; }
+  const select = document.getElementById('note-category-input');
+  const categories = noteCategoriesFor(subj);
+  const category = categories.find(item => item.id === id);
+  if (id && !category) { dialog.close(); return; }
+  let selected = select.value;
+  if (remove === 'true') {
+    state.noteCategories[subj] = categories.filter(item => item.id !== id);
+    for (const notes of Object.values(state.notes[subj] || {})) {
+      for (const note of notes || []) {
+        if (note.categoryId === id) delete note.categoryId;
+      }
+    }
+    if (selected === id) selected = '';
+  } else {
+    const input = document.getElementById('note-category-name');
+    const name = input.value.trim();
+    if (!name || name === UNCATEGORIZED_NOTE_LABEL || categories.some(item => item.id !== id && item.name === name)) {
+      input.setCustomValidity(name ? '该分类名称已存在。' : '请输入分类名称。');
+      input.reportValidity();
+      return;
+    }
+    if (category) category.name = name;
+    else state.noteCategories[subj] = [...categories, { id:crypto.randomUUID(), name }];
+  }
+
+  dialog.close();
+  select.innerHTML = noteCategoryOptions(subj, selected);
+  updateNoteCatalog(subj);
+  save();
+  if (id) {
+    const group = Array.from(document.querySelectorAll('#note-catalog-groups details'))
+      .find(item => item.dataset.noteCategory === (remove === 'true' ? '' : id));
+    group?.querySelector('summary').focus({ preventScroll:true });
+  }
+}
+
 function renderNotes(subj) {
   const el = document.getElementById('view-notes');
   const notes = state.notes[subj] || {};
@@ -684,9 +840,29 @@ function renderNotes(subj) {
   let totalNotes = 0;
   dates.forEach(d => { totalNotes += (notes[d]||[]).length; });
 
-  let html = `<div class="note-input-area">
+  const previousCatalog = el.querySelector('.note-catalog');
+  const sameSubject = previousCatalog?.dataset.subject === subj;
+  const previousGroups = sameSubject ? previousCatalog.querySelector('#note-catalog-groups') : null;
+  const query = sameSubject ? previousCatalog.querySelector('#catalog-search').value : '';
+  const catalogOpen = !sameSubject || previousCatalog.open;
+
+  let html = `<details class="catalog-card note-catalog" data-subject="${escHtml(subj)}"${catalogOpen ? ' open' : ''}>
+    <summary class="note-catalog-heading"><span>笔记目录</span> <span class="note-category-count">${totalNotes} 条</span></summary>
+    <div class="note-catalog-toolbar">
+      <input type="search" class="catalog-search" id="catalog-search" aria-label="搜索笔记标题" placeholder="搜索标题…" value="${escHtml(query)}">
+      <button type="button" class="btn btn-secondary btn-sm" data-note-category-action="create">新建分类</button>
+    </div>
+    <div id="note-catalog-groups"></div>
+    <p id="note-catalog-no-results" class="note-category-empty" hidden>没有匹配的笔记</p>
+  </details>
+  <div class="note-input-area">
     <h4>📝 写笔记</h4>
-    <input type="text" id="note-title-input" class="note-title-input" placeholder="标题（知识点名称）...">
+    <div class="note-editor-fields">
+      <input type="text" id="note-title-input" class="note-title-input" aria-label="笔记标题" placeholder="标题（知识点名称）…">
+      <label class="note-category-field">分类
+        <select id="note-category-input">${noteCategoryOptions(subj)}</select>
+      </label>
+    </div>
     <div class="note-toolbar">
       <button class="note-tool-btn" id="note-preview-btn">👁 预览</button>
       <label class="note-tool-btn">📷 插入正文图<input type="file" accept="image/*" id="note-img-input"></label>
@@ -699,28 +875,6 @@ function renderNotes(subj) {
       <button class="btn btn-secondary btn-sm" id="note-cancel-edit-btn" hidden>取消编辑</button>
     </div>
   </div>`;
-
-  if (totalNotes > 0) {
-    html += `<div class="catalog-card">
-      <div class="catalog-header" id="catalog-toggle">
-        <h4>📑 笔记目录 (${totalNotes})</h4>
-        <span class="catalog-caret">▼</span>
-      </div>
-      <div class="catalog-body" id="catalog-body">
-        <input type="text" class="catalog-search" id="catalog-search" placeholder="搜索标题...">`;
-    dates.forEach(date => {
-      const dayNotes = notes[date] || [];
-      if (!dayNotes.length) return;
-      const label = date===todayStr ? `今天 (${date})` : date;
-      html += `<div class="catalog-date-group"><div class="catalog-date-label">📅 ${label}</div>`;
-      dayNotes.slice().reverse().forEach(n => {
-        const t = n.title || n.content?.substring(0,20) || '无标题';
-        html += `<a class="catalog-entry" data-scroll-to="${n.id}">→ ${escHtml(t)}</a>`;
-      });
-      html += `</div>`;
-    });
-    html += `</div></div>`;
-  }
 
   if (!totalNotes) {
     html += `<div class="task-empty"><div class="big-icon">📝</div><p>还没有笔记，写下你的第一条吧~</p></div>`;
@@ -751,6 +905,7 @@ function renderNotes(subj) {
   });
 
   el.innerHTML = html;
+  updateNoteCatalog(subj, previousGroups);
   renderLatex(el);
 }
 
@@ -1292,7 +1447,7 @@ async function exportData() {
 async function applyImportedData(rawData, options = {}) {
   if (!rawData || typeof rawData !== 'object' || Array.isArray(rawData)) throw new Error('无效备份');
   const { subjectLibrary:subjectBackup, ...d } = rawData;
-  for (const field of ['notes', 'subjectLinks', 'settings', '_images']) {
+  for (const field of ['notes', 'noteCategories', 'subjectLinks', 'settings', '_images']) {
     if (d[field] != null && (typeof d[field] !== 'object' || Array.isArray(d[field]))) throw new Error('无效备份字段');
   }
   if (d.tasks != null && (!Array.isArray(d.tasks) || d.tasks.some(task => !task || typeof task !== 'object'))) {
@@ -1310,6 +1465,7 @@ async function applyImportedData(rawData, options = {}) {
   state={...state,...d,settings:{...state.settings,...(d.settings||{}),
       obsidianFolders:{...state.settings.obsidianFolders,...d.settings?.obsidianFolders}},
     subjectLinks:{...state.subjectLinks,...(d.subjectLinks||{})},
+    noteCategories:{...state.noteCategories,...normalizeNoteCategories(d.noteCategories)},
     notes:{...state.notes,...(d.notes||{})}};
   if(!state.tasks) state.tasks=[];
   const importedSubjectMigrations = {
@@ -1327,7 +1483,7 @@ async function applyImportedData(rawData, options = {}) {
   });
   normalizeTasks();
   if (!subjectBackup) {
-    const ids = new Set([...Object.keys(state.notes), ...Object.keys(state.subjectLinks),
+    const ids = new Set([...Object.keys(state.notes), ...Object.keys(state.noteCategories), ...Object.keys(state.subjectLinks),
       ...Object.keys(state.settings.obsidianFolders), ...state.tasks.map(task => task.subject)]);
     await subjectLibrary.restoreLegacy(ids);
   }
@@ -1391,6 +1547,7 @@ window.SpaceDataBridge = Object.freeze({
   get syncProvider() { return syncProvider(); },
   async exportSnapshot({ includeImages = true, includeBackgrounds = false, includeAgentNotes = false } = {}) {
     const notes = legacyEntries(state.notes);
+    const noteCategories = legacyEntries(state.noteCategories);
     if (includeAgentNotes) {
       for (const [id, days] of Object.entries(state.notes)) {
         if (!isLocalSubject(id)) continue;
@@ -1409,6 +1566,7 @@ window.SpaceDataBridge = Object.freeze({
     const snapshot = {
       data: {
         notes: structuredClone(notes),
+        ...(Object.keys(noteCategories).length ? { noteCategories:structuredClone(noteCategories) } : {}),
         tasks: structuredClone(tasks),
         subjectLinks: structuredClone(legacyEntries(state.subjectLinks)),
         settings: { musicIds: structuredClone(state.settings.musicIds || []) }
@@ -1429,11 +1587,12 @@ window.SpaceDataBridge = Object.freeze({
     if (snapshot?.kind !== 'kotori-seika-space' || snapshot?.schemaVersion !== 1 || !snapshot?.data) {
       throw new Error('云端同步数据格式不受支持。');
     }
-    const { notes, tasks, subjectLinks, settings } = structuredClone(snapshot.data);
+    const { notes, noteCategories, tasks, subjectLinks, settings } = structuredClone(snapshot.data);
     const incomingTasks = tasks?.filter(task => !isLocalSubject(task.subject));
     const localTasks = state.tasks.filter(task => isLocalSubject(task.subject));
     const data = {
       notes:legacyEntries(notes), subjectLinks:legacyEntries(subjectLinks),
+      noteCategories:legacyEntries(noteCategories),
       _images:{ ...(snapshot.images || {}) }
     };
     if (includeAgentNotes) {
@@ -1536,6 +1695,13 @@ function setupEvents() {
   });
 
   const vn = document.getElementById('view-notes');
+  const categoryDialog = document.getElementById('note-category-dialog');
+  categoryDialog.querySelector('form').addEventListener('submit', e => {
+    e.preventDefault();
+    saveNoteCategory(categoryDialog);
+  });
+  document.getElementById('note-category-cancel').addEventListener('click', () => categoryDialog.close());
+  document.getElementById('note-category-name').addEventListener('input', e => e.target.setCustomValidity(''));
 
   vn.addEventListener('click', e => {
     const stickerRemove = e.target.closest('[data-sticker-remove]');
@@ -1556,11 +1722,10 @@ function setupEvents() {
       }
       return;
     }
-    if (e.target.closest('#catalog-toggle')) {
-      const body = document.getElementById('catalog-body');
-      const caret = document.querySelector('.catalog-caret');
-      const collapsed = body.classList.toggle('collapsed');
-      if (caret) caret.textContent = collapsed ? '▶' : '▼';
+    const categoryAction = e.target.closest('[data-note-category-action]');
+    if (categoryAction) {
+      changeNoteCategory(state.currentView, categoryAction.dataset.noteCategoryAction,
+        categoryAction.closest('[data-note-category]')?.dataset.noteCategory);
       return;
     }
     if (e.target.id === 'note-submit-btn') {
@@ -1571,6 +1736,7 @@ function setupEvents() {
       const stickers = stickerKeys(document.getElementById('note-sticker-input')?.closest('.sticker-editor'));
       if (!content && !title && !stickers.length) return;
       const subj = state.currentView;
+      const categoryId = document.getElementById('note-category-input').value;
       const editing = ta.dataset.editingNote ? JSON.parse(ta.dataset.editingNote) : null;
       if (editing) {
         const note = state.notes[editing.subj]?.[editing.date]?.[editing.idx];
@@ -1578,6 +1744,8 @@ function setupEvents() {
           note.title = title;
           note.content = content;
           note.stickers = stickers;
+          if (categoryId) note.categoryId = categoryId;
+          else delete note.categoryId;
           note.updatedAt = now();
           save(); renderNotes(editing.subj);
         }
@@ -1585,8 +1753,9 @@ function setupEvents() {
       }
       const d = today();
       if (!state.notes[subj][d]) state.notes[subj][d] = [];
-      state.notes[subj][d].push({ id:uid(), title, content, stickers, time:now() });
+      state.notes[subj][d].push({ id:uid(), title, content, stickers, time:now(), ...(categoryId ? { categoryId } : {}) });
       save(); renderNotes(subj);
+      document.getElementById('note-category-input').value = categoryId;
       const ti = document.getElementById('note-title-input');
       if (ti) ti.focus();
       return;
@@ -1603,7 +1772,8 @@ function setupEvents() {
       const pv = document.getElementById('note-preview');
       if (pv) { pv.style.display = 'none'; pv.innerHTML = ''; }
       const submit = document.getElementById('note-submit-btn');
-      if (submit) submit.textContent = '保存笔记';
+      if (submit) submit.textContent = '发布笔记';
+      document.getElementById('note-category-input').value = '';
       e.target.hidden = true;
       return;
     }
@@ -1636,6 +1806,9 @@ function setupEvents() {
       const ta = document.getElementById('note-textarea');
       const pv = document.getElementById('note-preview');
       if (titleInput) titleInput.value = note.title || '';
+      const categoryInput = document.getElementById('note-category-input');
+      categoryInput.value = note.categoryId || '';
+      if (categoryInput.selectedIndex < 0) categoryInput.value = '';
       if (ta) {
         ta.value = note.content || '';
         ta.dataset.editingNote = JSON.stringify(d);
@@ -1680,16 +1853,7 @@ function setupEvents() {
   });
 
   vn.addEventListener('input', e => {
-    if (e.target.id === 'catalog-search') {
-      const q = e.target.value.toLowerCase();
-      document.querySelectorAll('.catalog-entry').forEach(el => {
-        el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none';
-      });
-      document.querySelectorAll('.catalog-date-group').forEach(g => {
-        const hasVisible = Array.from(g.querySelectorAll('.catalog-entry')).some(e => e.style.display !== 'none');
-        g.style.display = hasVisible ? '' : 'none';
-      });
-    }
+    if (e.target.id === 'catalog-search') filterNoteCatalog(e.target.value);
   });
 
   // Image paste → IndexedDB
