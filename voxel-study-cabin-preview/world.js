@@ -716,5 +716,6 @@ export function buildWorld(rooms, projects, tiles) {
   }
   solid(exitX, .04, LOBBY.z2 + .35, sillWidth, .08, .69, 'ac926b', 3).step = true;
   const garden = buildGarden(geom, tiles, solid, light, shadows);
+  actions.push(...garden.actions);
   return { geom, hit, actions, doors, lights, shadows, flames, fireLight, gardenBounds: garden.bounds, ...garden };
 }

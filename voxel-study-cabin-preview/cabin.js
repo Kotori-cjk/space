@@ -354,7 +354,26 @@ function label(target) {
 
 function activate(target) {
   if (!target || panel.open || sitting) return;
-  if (target.project) {
+  if (target.gardenAction === 'waterBasin') {
+    target.pulseUntil = performance.now() + 1800;
+    enableBirds();
+    const playWaterNote = () => {
+      if (birdsAudio?.state !== 'running') return;
+      const start = birdsAudio.currentTime, tone = birdsAudio.createOscillator(), gain = birdsAudio.createGain();
+      tone.type = 'sine';
+      tone.frequency.setValueAtTime(880, start);
+      tone.frequency.exponentialRampToValueAtTime(520, start + .42);
+      gain.gain.setValueAtTime(.0001, start);
+      gain.gain.exponentialRampToValueAtTime(.045, start + .025);
+      gain.gain.exponentialRampToValueAtTime(.0001, start + .48);
+      tone.connect(gain).connect(birdsAudio.destination);
+      tone.start(start);
+      tone.stop(start + .5);
+    };
+    if (birdsAudio?.state === 'suspended') birdsAudio.resume().then(playWaterNote).catch(() => {});
+    else playWaterNote();
+    redraw = true;
+  } else if (target.project) {
     if (isLocked()) document.exitPointerLock();
     window.open(projectIndex.get(target.project.id), '_blank', 'noopener,noreferrer');
   } else if ('angle' in target) {
@@ -615,6 +634,13 @@ async function boot() {
   const flying = world.birds.map(geometry => renderer.upload(geometry));
   const koi = world.koi.map(pair => pair.map(geometry => renderer.upload(geometry)));
   const petals = renderer.upload(world.petals);
+  const canopies = world.canopies.map(tree => renderer.upload(tree.geometry));
+  const ornaments = world.ornaments.map(item => renderer.upload(item.geometry));
+  const butterflies = world.butterflies.map(geometry => renderer.upload(geometry));
+  const dragonfly = renderer.upload(world.dragonfly);
+  const frogs = renderer.upload(world.frog);
+  const fireflies = world.fireflies.map(item => renderer.upload(item.geometry));
+  const basinRipples = world.suikinkutsu.rippleRings.map(geometry => renderer.upload(geometry));
   const clouds = world.clouds.map(geometry => renderer.upload(geometry));
   const ocean = renderer.upload(world.sea);
   const fireLight = world.fireLight;
@@ -713,6 +739,43 @@ async function boot() {
           const t = time * .00017 + petal * 1.31;
           renderer.draw(petals, [Math.sin(t * .7 + petal) * 5, .55 + (1 + Math.sin(t * 1.8)) * 1.55,
             16 + ((time * .0012 + petal * 5) % 23)], t);
+        }
+        for (let tree = 0; tree < canopies.length; tree++) {
+          const canopy = world.canopies[tree], sway = Math.sin(time * .00072 + canopy.phase);
+          renderer.draw(canopies[tree], [canopy.x + sway * .075, sway * .018, canopy.z + Math.cos(time * .00053 + canopy.phase) * .045]);
+        }
+        for (let butterfly = 0; butterfly < 7; butterfly++) {
+          const t = time * (.00034 + butterfly % 3 * .000045) + butterfly * 1.93;
+          const x = -27 + butterfly * 8.1 + Math.sin(t * 1.4) * 1.45;
+          const z = 40 + butterfly * 3.3 + Math.cos(t) * 1.15;
+          renderer.draw(butterflies[butterfly % butterflies.length],
+            [x, 1.05 + Math.sin(t * 2.1) * .52, z], Math.sin(t * 1.4) * .62);
+        }
+        for (let insect = 0; insect < 3; insect++) {
+          const t = time * (.00058 + insect * .00007) + insect * 2.2;
+          renderer.draw(dragonfly, [-7.8 + Math.sin(t) * 2.1, .74 + Math.sin(t * 2.7) * .42,
+            38 + insect * 4.4 + Math.cos(t * .8) * 1.9], Math.atan2(Math.cos(t) * 2.1, Math.sin(t) * 1.7));
+        }
+        for (let amphibian = 0; amphibian < world.frogPositions.length; amphibian++) {
+          const [x, z] = world.frogPositions[amphibian];
+          const hop = Math.max(0, Math.sin(time * .0011 + amphibian * 2.7)) ** 8;
+          renderer.draw(frogs, [x, -.105 + hop * .15, z], Math.sin(time * .0007 + amphibian) * .12);
+        }
+        for (let glow = 0; glow < fireflies.length; glow++) {
+          const bug = world.fireflies[glow], t = time * .00048 + bug.phase;
+          const blink = .34 + .66 * Math.max(0, Math.sin(time * .002 + bug.phase));
+          renderer.draw(fireflies[glow], [bug.x + Math.sin(t) * .9, .48 + blink * .5 + Math.sin(t * 1.6) * .18,
+            bug.z + Math.cos(t * .8) * .85]);
+        }
+        for (let ornament = 0; ornament < ornaments.length; ornament++) {
+          const item = world.ornaments[ornament];
+          const sway = item.kind === 'chimes' ? Math.sin(time * .0022) * .09 : 0;
+          renderer.draw(ornaments[ornament], item.position, sway);
+        }
+        if (time < world.suikinkutsu.pulseUntil) {
+          const age = 1 - (world.suikinkutsu.pulseUntil - time) / 1800;
+          const ring = Math.min(world.suikinkutsu.rippleRings.length - 1, Math.floor(age * world.suikinkutsu.rippleRings.length));
+          renderer.draw(basinRipples[ring], [world.suikinkutsu.x, .835, world.suikinkutsu.z]);
         }
         if (zone === '花园' || zone === '泳池') birdSong(time);
       }

@@ -1,7 +1,7 @@
 import { randomFrom } from './art.js';
 import { Geometry } from './renderer.js';
 
-export const GARDEN = { x1: -40, x2: 40, z1: 6.8, z2: 54 };
+export const GARDEN = { x1: -40, x2: 40, z1: 6.8, z2: 70 };
 export const POND_FLOOR = -.66;
 export const POND = [
   { x1: 4.0, x2: 10.8, z1: 14.7, z2: 16 },
@@ -31,6 +31,7 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   const pick = values => values[Math.floor(noise() * values.length)];
   const petals = new Geometry();
   const paths = [];
+  const canopies = [], actions = [], ornaments = [];
 
   function block(x, y, z, w, h, d, color, kind = 3, step = false) {
     const volume = solid(x, y, z, w, h, d, color, kind);
@@ -128,6 +129,11 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   path([[9.75, 26.38], [12.25, 27.65], [11, 29.8]], 2.05);
   path([[5.15, 13.2], [9.6, 12.48], [13.7, 14.45], [15.25, 18.6], [15.08, 23.7], [12.25, 27.83]]);
   path([[-3.6, 32.4], [-.9, 35.7], [3.75, 36.14], [8.25, 34.7]], 1.75);
+  path([[22.7, 49.3], [23.6, 52.4], [21.3, 55.5], [17.4, 58.3], [12.9, 60.3], [9.1, 63.5], [8.2, 67.7]], 1.8);
+  path([[8.25, 34.7], [11.7, 37.3], [14.1, 40.4], [15.4, 43.3], [18.2, 46.2], [22.7, 49.3]], 1.95);
+  path([[-11.5, 31.15], [-15.8, 35.2], [-18.7, 39.6], [-20.1, 44.6], [-22.2, 47.5]], 1.65);
+  path([[17.4, 58.3], [23.3, 61.1], [28.5, 60.4], [31.3, 57.1]], 1.55);
+  path([[12.9, 60.3], [6.7, 58.8], [2.3, 55.5], [.4, 51.6]], 1.6);
 
   function roof(x, y, z, w, d) {
     for (let course = 0; course < 7; course++) {
@@ -234,6 +240,95 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   }
   viewingPavilion();
 
+  function waterBasin() {
+    const x = -22.15, z = 47.52;
+    rock(x, z, 1.16, .84);
+    box(x, .70, z, .88, .19, .74, '898c78', 3);
+    box(x, .81, z, .64, .045, .52, '608b83', 10);
+    box(x - .89, .77, z - .48, 1.12, .15, .16, '788a68', 3, 0, -.28);
+    box(x - 1.31, .72, z - .61, .16, .52, .16, '88977a', 3);
+    for (const dz of [-.37, .37]) {
+      box(x + .74, .34, z + dz, .15, .6, .15, TIMBER, 1);
+      box(x + 1.09, .26, z + dz, .74, .13, .22, STONE[0], 3);
+    }
+    const rippleRings = [.22, .40, .60].map((radius, ring) => {
+      const geometry = new Geometry(), segments = 20;
+      for (let i = 0; i < segments; i++) {
+        const angle = i * Math.PI * 2 / segments, next = angle + Math.PI * 2 / segments;
+        const mid = (angle + next) / 2;
+        geometry.box(Math.cos(mid) * radius, 0, Math.sin(mid) * radius,
+          radius * Math.PI * 2 / segments * .72, .012, .027,
+          ['b4d3c8', '9dc4b8', '81b0a6'][ring], 10, 0, -mid);
+      }
+      return geometry;
+    });
+    actions.push({
+      gardenAction: 'waterBasin', label: '轻触水钵 · 听水琴窟',
+      min: [x - 1.05, .25, z - .83], max: [x + 1.2, 1.45, z + .83]
+    });
+    const basin = { x, z, rippleRings, pulseUntil: 0 };
+    return basin;
+  }
+  const suikinkutsu = waterBasin();
+
+  function moonViewingDeck() {
+    const x = 8.25, z = 65.35;
+    block(x, .105, z, 6.4, .21, 4.35, '92775e', 1, true);
+    for (let board = 0; board < 18; board++) {
+      box(x - 3.1 + (board + .5) * 6.2 / 18, .222, z, 6.2 / 18 - .025, .018, 4.16,
+        board % 5 === 0 ? 'b7966b' : 'a88965');
+    }
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        const px = x + side * 2.85, pz = z + end * 1.81;
+        box(px, .64, pz, .18, 1.12, .18, TIMBER, 1);
+        box(px, 1.19, pz, .28, .16, .28, EDGE, 3);
+      }
+      box(x + side * 2.85, .75, z, .15, .10, 3.46, RAIL, 1);
+      box(x + side * 2.85, 1.10, z, .15, .10, 3.46, TIMBER, 1);
+    }
+    for (const dx of [-1.75, 0, 1.75]) {
+      box(x + dx, .48, z + 1.34, 1.32, .34, .40, TIMBER, 1);
+      box(x + dx, .72, z + 1.34, 1.38, .12, .48, '9e5e4b', 2);
+      box(x + dx, .84, z + 1.34, 1.18, .07, .40, 'bf8165', 2);
+    }
+    box(x, 1.02, z - 1.57, 3.55, .10, .12, TIMBER, 1);
+    box(x, 1.18, z - 1.57, .09, .38, .09, '87684c', 3);
+    const lantern = new Geometry();
+    lantern.box(0, .07, 0, .12, .12, .12, TIMBER, 1);
+    lantern.box(0, -.17, 0, .39, .35, .32, 'ffd79e', 2, .68);
+    lantern.box(0, -.17, -.17, .29, .26, .035, 'fff1cf', 2, .22);
+    for (const y of [0, -.34]) lantern.box(0, y, 0, .52, .055, .43, RAIL, 1);
+    lantern.box(0, -.46, 0, .12, .16, .12, TIMBER, 1);
+    const chimes = new Geometry();
+    chimes.box(0, 0, 0, 1.42, .10, .09, '73856d', 3);
+    for (let i = 0; i < 4; i++) {
+      const dx = (i - 1.5) * .32, length = .36 + (i % 2) * .15;
+      chimes.box(dx, -.22 - length * .5, 0, .035, length, .035, '887b68', 3, 0, 0, (i - 1.5) * .035);
+      chimes.box(dx, -.23 - length, 0, .13, .05, .09, 'c3a76e', 4, .12);
+    }
+    ornaments.push({ geometry: lantern, position: [x - 2.86, 2.34, z - 1.57], kind: 'lantern' });
+    ornaments.push({ geometry: chimes, position: [x + 2.78, 3.0, z - 1.57], kind: 'chimes' });
+    return { x, z, lantern, chimes };
+  }
+  const moonDeck = moonViewingDeck();
+
+  function moonPool() {
+    const x = 25.8, z = 63.1;
+    for (const [dx, dz, size, h] of [[0, 0, 2.4, .42], [1.62, -.44, 1.55, .24], [-1.54, .57, 1.38, .3]]) {
+      rock(x + dx, z + dz, size, h);
+    }
+    for (let i = 0; i < 3; i++) {
+      box(x + .1, WATER + .02 + i * .001, z + .06, .56 - i * .1, .013, .044,
+        ['bfd7ca', 'a1c6b5', '8fb9a9'][i], 10, 0, i * .4);
+    }
+    for (const [dx, dz] of [[-1.04, -.78], [-.81, .93], [1.22, .74], [1.38, -.65]]) {
+      box(x + dx, .19, z + dz, .14, .38, .13, '5b7652', 3, 0, dx * .3);
+      box(x + dx + .1, .36, z + dz, .28, .055, .06, '82945d', 3, 0, dx * .26);
+    }
+  }
+  moonPool();
+
   const sea = new Geometry();
   sea.rug(0, -.19, 0, 1024, 1024, undefined, '527f8e', 11);
 
@@ -295,9 +390,9 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
 
   perimeterRail(-39.4, 8.2, -4.1, 8.2);
   perimeterRail(4.1, 8.2, 39.4, 8.2);
-  perimeterRail(-39.4, 8.2, -39.4, 53.35);
-  perimeterRail(39.4, 8.2, 39.4, 53.35);
-  perimeterRail(-39.4, 53.35, 39.4, 53.35);
+  perimeterRail(-39.4, 8.2, -39.4, 69.3);
+  perimeterRail(39.4, 8.2, 39.4, 69.3);
+  perimeterRail(-39.4, 69.3, 39.4, 69.3);
 
   function pavilion() {
     const x = (TEA.x1 + TEA.x2) / 2, z = (TEA.z1 + TEA.z2) / 2, w = TEA.x2 - TEA.x1, d = TEA.z2 - TEA.z1;
@@ -376,30 +471,61 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     shadows.push(rock(x, z, size, h, true));
   }
 
+  const plantedTrunks = [];
   function tree(x, z, scale, blossom = false, distant = false) {
+    if (!distant) {
+      let best = { x, z, score: -Infinity };
+      for (let ring = 0; ring <= 12; ring++) for (let spoke = 0; spoke < (ring ? 20 : 1); spoke++) {
+        const radius = ring * .19, angle = spoke * Math.PI / 10 + (ring % 2) * .08;
+        const tx = x + Math.cos(angle) * radius, tz = z + Math.sin(angle) * radius;
+        if (tx < GARDEN.x1 + 1.2 || tx > GARDEN.x2 - 1.2 || tz < GARDEN.z1 + 1.2 || tz > GARDEN.z2 - 1.2 || inPond(tx, tz)) continue;
+        const pathClearance = Math.min(...paths.map(route => Math.hypot(tx - route.x, tz - route.z) - route.radius - .24 * scale));
+        const treeClearance = Math.min(Infinity, ...plantedTrunks.map(other => Math.hypot(tx - other.x, tz - other.z) - other.radius - .38 * scale));
+        const score = Math.min(pathClearance, treeClearance) - radius * .035;
+        if (score > best.score) best = { x: tx, z: tz, score };
+      }
+      x = best.x;
+      z = best.z;
+      plantedTrunks.push({ x, z, radius: .30 * scale });
+    }
+    const foliage = distant ? geom : new Geometry();
+    const center = distant ? [x, 0, z] : [0, 0, 0];
     const wood = ['6e5140', '826149', '62493c'];
     const leaves = blossom ? ['ad657c', 'cf809c', 'e6a1b4', 'eab7c7', 'f5cbd3']
       : ['3e644b', '517452', '638454', '79905a', '92a76c'];
     const p = (dx, y, dz, w, h, d, color) =>
-      box(x + dx * scale, y * scale, z + dz * scale, w * scale, h * scale, d * scale, color, 3);
-    p(0, 1.1, 0, .30, 2.2, .34, wood[0]);
-    p(-.17, 1.74, -.04, .44, .19, .21, wood[1]);
-    p(-.36, 2.03, -.04, .2, .61, .2, wood[0]);
-    p(.28, 1.56, .06, .58, .16, .2, wood[1]);
-    p(.53, 1.88, .06, .18, .64, .18, wood[2]);
+      foliage.box(center[0] + dx * scale, y * scale, center[2] + dz * scale,
+        w * scale, h * scale, d * scale, color, 3);
+    if (distant) {
+      p(0, 1.1, 0, .30, 2.2, .34, wood[0]);
+      p(-.17, 1.74, -.04, .44, .19, .21, wood[1]);
+      p(-.36, 2.03, -.04, .2, .61, .2, wood[0]);
+      p(.28, 1.56, .06, .58, .16, .2, wood[1]);
+      p(.53, 1.88, .06, .18, .64, .18, wood[2]);
+    } else {
+      box(x, 1.1 * scale, z, .30 * scale, 2.2 * scale, .34 * scale, wood[0], 3);
+      box(x - .17 * scale, 1.74 * scale, z - .04 * scale, .44 * scale, .19 * scale, .21 * scale, wood[1], 3);
+      box(x - .36 * scale, 2.03 * scale, z - .04 * scale, .20 * scale, .61 * scale, .20 * scale, wood[0], 3);
+      box(x + .28 * scale, 1.56 * scale, z + .06 * scale, .58 * scale, .16 * scale, .20 * scale, wood[1], 3);
+      box(x + .53 * scale, 1.88 * scale, z + .06 * scale, .18 * scale, .64 * scale, .18 * scale, wood[2], 3);
+    }
     const groups = [[-.78, 2.26, .03, 1.15, .62, 1.03], [.66, 2.20, .20, 1.44, .58, 1.32],
       [.04, 2.68, -.34, 1.64, .91, 1.22], [.62, 2.81, -.38, .94, .68, .83],
       [-.51, 2.85, -.23, .98, .67, .98], [-.25, 2.35, .62, 1.06, .62, .91]];
     for (const [i, [dx, yy, zz, w, h, d]] of groups.entries()) {
-      p(dx, yy, zz, w, h, d, leaves[i % 4]);
+      if (distant) p(dx, yy, zz, w, h, d, leaves[i % 4]);
+      else foliage.box(dx * scale, yy * scale, zz * scale, w * scale, h * scale, d * scale, leaves[i % 4], 3);
       if (distant) continue;
-      p(dx + .04, yy + h * .53, zz - .07, w * .73, h * .47, d * .62, leaves[3 + i % 2]);
+      foliage.box((dx + .04) * scale, (yy + h * .53) * scale, (zz - .07) * scale,
+        w * .73 * scale, h * .47 * scale, d * .62 * scale, leaves[3 + i % 2], 3);
       for (let bits = 0; bits < 3; bits++) {
-        p(dx + (noise() - .5) * w, yy + (noise() - .4) * h, zz + (noise() - .5) * d,
-          .25 + noise() * .20, .15 + noise() * .23, .24 + noise() * .26, pick(leaves));
+        foliage.box((dx + (noise() - .5) * w) * scale, (yy + (noise() - .4) * h) * scale,
+          (zz + (noise() - .5) * d) * scale, (.25 + noise() * .20) * scale,
+          (.15 + noise() * .23) * scale, (.24 + noise() * .26) * scale, pick(leaves), 3);
       }
     }
     if (distant) return;
+    canopies.push({ geometry: foliage, x, z, scale, phase: noise() * Math.PI * 2 });
     solid(x, 1.1 * scale, z, .36 * scale, 2.2 * scale, .37 * scale);
     shadows.push({ min: [x - 1.08 * scale, 2.12 * scale, z - .75 * scale], max: [x + 1.12 * scale, 2.95 * scale, z + .75 * scale] });
     if (blossom) for (let i = 0; i < 15; i++) {
@@ -415,7 +541,13 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     [15.88, 17.08, 1.66, true], [15.43, 25.99, 1.44, false], [2.65, 24.59, 1.46, true],
     [-12.4, 28.33, 1.77, true], [-6.05, 30.53, 1.59, false], [6.25, 28.04, 1.73, true],
     [15.19, 32.9, 1.75, true], [4.8, 35.9, 1.44, false], [-6.65, 36.62, 1.77, true],
-    [-12.43, 35.54, 1.6, false]
+    [-12.43, 35.54, 1.6, false], [-26.4, 36.8, 1.65, false], [-29.2, 44.7, 1.78, true],
+    [-27.3, 53.2, 1.83, false], [-30.7, 62.3, 1.68, true], [-25.9, 66.2, 1.88, false],
+    [-17.2, 64.4, 1.7, true], [-11.7, 68.1, 1.56, false], [-2.1, 64.8, 1.86, false],
+    [0.4, 68.1, 1.61, true], [18.3, 68, 1.76, false], [27.2, 68.2, 1.85, true],
+    [33.2, 63.4, 1.63, false], [32.7, 53.6, 1.88, true], [31.1, 43.8, 1.69, false],
+    [27.3, 37.2, 1.65, false], [-35.1, 25, 1.52, false], [35.3, 24.7, 1.53, true],
+    [-35.2, 49.8, 1.81, true], [35.4, 58.4, 1.84, false]
   ]) tree(x, z, size, pink);
 
   function bamboo(x, z, density) {
@@ -437,15 +569,32 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   bamboo(15.73, 36.01, 17);
 
   function gardenPlant(x, z) {
-    const h = .19 + noise() * .49, color = pick(MOSS);
+    const h = .19 + noise() * .49, color = pick(MOSS), flower = noise() > .53;
     box(x, h * .5, z, .046, h, .045, color, 3);
-    box(x - .07, h * .59, z + .013, .18, .047, .052, color, 3);
-    box(x + .08, h * .37, z, .17, .052, .054, color, 3);
-    if (noise() > .58) box(x, h * 1.04, z, .12, .11, .118, pick(['e7b8c6', 'dab894', 'ece1b2', 'b091ba', 'b2656d']), 2);
+    box(x - .07, h * .59, z + .013, .18, .047, .052, color, 3, 0, -.28);
+    box(x + .08, h * .37, z, .17, .052, .054, color, 3, 0, .32);
+    if (flower) {
+      const bloom = pick(['e7b8c6', 'dab894', 'ece1b2', 'b091ba', 'b2656d']);
+      box(x, h * 1.04, z, .12, .11, .118, bloom, 2);
+      for (let petal = 0; petal < 4; petal++) {
+        const angle = petal * Math.PI / 2;
+        box(x + Math.cos(angle) * .075, h * 1.04, z + Math.sin(angle) * .075,
+          .08, .06, .08, bloom, 2);
+      }
+      box(x, h * 1.10, z, .045, .035, .045, 'e8c878', 4);
+    }
   }
-  for (let i = 0; i < 460; i++) {
+  for (let i = 0; i < 920; i++) {
     const x = -16.82 + noise() * 33.62, z = 7.64 + noise() * 30.35;
     if (inPond(x, z) || inArea(x, z, ZEN) || inArea(x, z, TEA) ||
+      paths.some(p => (x - p.x) ** 2 + (z - p.z) ** 2 < p.radius ** 2)) continue;
+    gardenPlant(x, z);
+  }
+  for (let i = 0; i < 800; i++) {
+    const x = -36.7 + noise() * 73.4, z = 37 + noise() * 31.2;
+    if (inPond(x, z) || inArea(x, z, ZEN) || inArea(x, z, TEA) ||
+      Math.abs(x - moonDeck.x) < 4.3 && Math.abs(z - moonDeck.z) < 3.3 ||
+      Math.abs(x - suikinkutsu.x) < 2.1 && Math.abs(z - suikinkutsu.z) < 1.8 ||
       paths.some(p => (x - p.x) ** 2 + (z - p.z) ** 2 < p.radius ** 2)) continue;
     gardenPlant(x, z);
   }
@@ -484,6 +633,38 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     for (const side of [-1, 1]) fish.box(side * .115, .037, .16, .031, .033, .04, '48453c', 4);
     return fish;
   }));
+  const butterflies = ['d9a8c4', 'e5c985', 'a9c4a1'].map(color => {
+    const insect = new Geometry();
+    insect.box(0, 0, 0, .035, .035, .15, '594c48', 2);
+    for (const side of [-1, 1]) {
+      insect.box(side * .09, .025, .015, .16, .025, .12, color, 2, .18);
+      insect.box(side * .075, -.018, -.07, .13, .022, .095, color, 2, .12);
+    }
+    return insect;
+  });
+  const dragonfly = new Geometry();
+  dragonfly.box(0, 0, 0, .035, .035, .37, 'a47b49', 2);
+  dragonfly.box(0, .025, .13, .09, .08, .085, 'd0bd78', 4, .2);
+  for (const side of [-1, 1]) {
+    dragonfly.box(side * .13, .035, -.01, .24, .018, .12, 'b9d9cc', 2, .2, side * .1);
+    dragonfly.box(side * .11, .015, -.12, .2, .018, .1, 'd0e5d8', 2, .16, -side * .1);
+  }
+  const frog = new Geometry();
+  frog.box(0, .09, 0, .26, .15, .34, '668b58', 2);
+  frog.box(0, .17, .07, .22, .10, .19, '779d62', 2);
+  for (const side of [-1, 1]) {
+    frog.box(side * .09, .245, .12, .075, .085, .075, '8ca96b', 2);
+    frog.box(side * .09, .263, .15, .035, .04, .035, 'e9d7a0', 4);
+    frog.box(side * .09, .267, .168, .017, .024, .018, '343b31', 4);
+    frog.box(side * .15, .045, -.08, .16, .065, .13, '54774d', 2, 0, side * .34);
+    frog.box(side * .16, .033, .17, .12, .05, .14, '54774d', 2, 0, -side * .24);
+  }
+  const frogs = [[1.18, 19.25], [14.25, 22.35], [5.6, 27.7]];
+  const fireflies = Array.from({ length: 12 }, (_, index) => {
+    const light = new Geometry();
+    light.box(0, 0, 0, .07, .07, .07, 'd9f0a2', 2, .75);
+    return { geometry: light, phase: index * 1.71, x: -31 + (index * 17 % 63), z: 39 + (index * 11 % 28) };
+  });
   const clouds = Array.from({ length: 7 }, (_, index) => {
     const cloud = new Geometry();
     const x = index * 1.7;
@@ -493,5 +674,6 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     cloud.box(x + .04, .24, -.05, 1.6, .38, 1.24, 'fff8e9', 3, .12);
     return cloud;
   });
-  return { birds, koi, petals, clouds, shadows, bounds: GARDEN, sea };
+  return { birds, koi, butterflies, dragonfly, frog, frogPositions: frogs, fireflies, petals, clouds, canopies, ornaments, actions,
+    shadows, bounds: GARDEN, sea, suikinkutsu, moonDeck };
 }
