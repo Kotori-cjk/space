@@ -30,6 +30,8 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   const noise = randomFrom(14963);
   const pick = values => values[Math.floor(noise() * values.length)];
   const petals = new Geometry();
+  petals.box(0, 0, 0, .13, .025, .09, 'e4a1b5', 2);
+  petals.box(.036, .008, .012, .075, .018, .052, 'f3c0cb', 2, 0, .62);
   const paths = [];
   const canopies = [], actions = [], ornaments = [];
 
@@ -40,14 +42,9 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   }
 
   function turf(x1, x2, z1, z2) {
-    const cols = Math.ceil((x2 - x1) / 1.7), rows = Math.ceil((z2 - z1) / 1.7);
-    const w = (x2 - x1) / cols, d = (z2 - z1) / rows;
-    for (let ix = 0; ix < cols; ix++) for (let iz = 0; iz < rows; iz++) {
-      const x = x1 + (ix + .5) * w, z = z1 + (iz + .5) * d;
-      geom.rug(x, 0, z, w, d, undefined,
-        pick(['899775', '8f9b76', '96a27b', '9daa82', 'aab38a', '8d9670']), 3);
-      block(x, -.02, z, w, .04, d, undefined, 3, true);
-    }
+    const w = x2 - x1, d = z2 - z1, x = (x1 + x2) / 2, z = (z1 + z2) / 2;
+    geom.rug(x, 0, z, w, d, undefined, '929b7d', 3);
+    block(x, -.02, z, w, .04, d, undefined, 3, true);
   }
 
   turf(GARDEN.x1, GARDEN.x2, GARDEN.z1 - .05, POND[0].z1);
@@ -70,7 +67,10 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     box(...core, pick(STONE), 3);
     box(x + size * .08, top - h * .26, z - d * .06, size * .74, h * .52, d * .76, pick(STONE), 3);
     box(x - size * .19, top - .039, z + d * .055, size * .34, .068, d * .34, pick(MOSS), 3);
-    if (!walkable) return;
+    if (!walkable) {
+      block(...core, undefined, 3);
+      return;
+    }
     return block(x + size * .08, bottom + h / 2, z - d * .06, size * .74, h, d * .76, undefined, 3, true);
   }
 
@@ -79,7 +79,7 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     for (let i = 0; i < count; i++) {
       const t = (i + .5) / count;
       rock(x1 + (x2 - x1) * t + (noise() - .5) * .23, z1 + (z2 - z1) * t + (noise() - .5) * .24,
-        .48 + noise() * .45, .12 + noise() * .17);
+        .48 + noise() * .45, .12 + noise() * .17, true);
     }
   }
 
@@ -106,16 +106,25 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
     for (let segment = 1; segment < points.length; segment++) {
       const [x0, z0] = points[segment - 1], [x1, z1] = points[segment];
       const dx = x1 - x0, dz = z1 - z0, length = Math.hypot(dx, dz);
-      const rows = Math.ceil(length / .73);
+      const rows = Math.max(1, Math.ceil(length / .96));
       const angle = Math.atan2(dx, dz);
       for (let row = 0; row < rows; row++) {
         const t = (row + .5) / rows, x = x0 + dx * t, z = z0 + dz * t;
         paths.push({ x, z, radius: width * .59 });
-        for (const side of [-1, 1]) {
-          const shift = width * .249 * side + (noise() - .5) * .11;
-          box(x + Math.cos(angle) * shift, .016 + noise() * .005, z - Math.sin(angle) * shift,
-            width * (.54 + noise() * .025), .046, length / rows * 1.04,
-            pick(['c4b998', 'b8ae92', 'dbccad', 'c5bfaa', 'b6b5a4']), 3, 0, angle + (noise() - .5) * .13);
+        const shift = (noise() - .5) * width * .48;
+        const stoneWidth = width * (.39 + noise() * .12), stoneDepth = .52 + noise() * .23;
+        const rotation = angle + (noise() - .5) * .22;
+        const stoneX = x + Math.cos(angle) * shift, stoneZ = z - Math.sin(angle) * shift;
+        const stoneColor = pick(['b8ae92', 'c4b998', 'dbccad', 'c5bfaa', 'b6b5a4']);
+        box(stoneX, .018, stoneZ, stoneWidth, .052, stoneDepth, stoneColor, 3, 0, rotation);
+        block(stoneX, .018, stoneZ, stoneWidth, .052, stoneDepth, undefined, 3, true);
+        if (noise() > .70) {
+          const edge = (noise() > .5 ? 1 : -1) * width * (.24 + noise() * .16);
+          const edgeX = x + Math.cos(angle) * edge, edgeZ = z - Math.sin(angle) * edge;
+          const edgeWidth = .20 + noise() * .16, edgeDepth = .17 + noise() * .16;
+          const edgeColor = pick(['a6a38f', 'c0b69b', '929785']);
+          box(edgeX, .009, edgeZ, edgeWidth, .025, edgeDepth, edgeColor, 3, 0, rotation * .7);
+          block(edgeX, .009, edgeZ, edgeWidth, .025, edgeDepth, undefined, 3);
         }
       }
     }
@@ -130,7 +139,6 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   path([[5.15, 13.2], [9.6, 12.48], [13.7, 14.45], [15.25, 18.6], [15.08, 23.7], [12.25, 27.83]]);
   path([[-3.6, 32.4], [-.9, 35.7], [3.75, 36.14], [8.25, 34.7]], 1.75);
   path([[22.7, 49.3], [23.6, 52.4], [21.3, 55.5], [17.4, 58.3], [12.9, 60.3], [9.1, 63.5], [8.2, 67.7]], 1.8);
-  path([[8.25, 34.7], [11.7, 37.3], [14.1, 40.4], [15.4, 43.3], [18.2, 46.2], [22.7, 49.3]], 1.95);
   path([[-11.5, 31.15], [-15.8, 35.2], [-18.7, 39.6], [-20.1, 44.6], [-22.2, 47.5]], 1.65);
   path([[17.4, 58.3], [23.3, 61.1], [28.5, 60.4], [31.3, 57.1]], 1.55);
   path([[12.9, 60.3], [6.7, 58.8], [2.3, 55.5], [.4, 51.6]], 1.6);
@@ -231,12 +239,14 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
       box(x + dx, 1.56, z - 1.95, .10, 1.35, .10, RAIL);
       box(x + dx, 1.56, z + 1.95, .10, 1.35, .10, RAIL);
       box(x + dx, 2.18, z, .12, .12, 3.9, TIMBER);
+      block(x + dx, 1.56, z, .16, 1.35, 4.02, undefined, 3);
     }
     box(x, 1.49, z - 1.95, 4.5, .12, .12, TIMBER);
+    block(x, 1.49, z - 1.95, 4.5, .16, .16, undefined, 3);
     block(x, .14, z, 5.5, .28, 4.6, '92785d', 1, true);
     light(x, 2.06, z, 4.5, [1.1, .69, .37]);
-    path([[8.25, 34.7], [10.6, 36.6], [13.1, 39.6], [15.4, 41.1]], 1.7);
-    path([[15.4, 45.7], [15.6, 48.2], [18.2, 49.7], [22.7, 49.3]], 1.7);
+    path([[8.25, 34.7], [10.6, 36.6], [13.1, 39.6], [15.4, 41.1]], 1.95);
+    path([[15.4, 45.7], [15.6, 48.2], [18.2, 49.7], [22.7, 49.3]], 1.95);
   }
   viewingPavilion();
 
@@ -251,6 +261,7 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
       box(x + .74, .34, z + dz, .15, .6, .15, TIMBER, 1);
       box(x + 1.09, .26, z + dz, .74, .13, .22, STONE[0], 3);
     }
+    block(x - .1, .42, z - .12, 2.72, .84, 1.58, undefined, 3);
     const rippleRings = [.22, .40, .60].map((radius, ring) => {
       const geometry = new Geometry(), segments = 20;
       for (let i = 0; i < segments; i++) {
@@ -509,30 +520,24 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
       box(x + .28 * scale, 1.56 * scale, z + .06 * scale, .58 * scale, .16 * scale, .20 * scale, wood[1], 3);
       box(x + .53 * scale, 1.88 * scale, z + .06 * scale, .18 * scale, .64 * scale, .18 * scale, wood[2], 3);
     }
-    const groups = [[-.78, 2.26, .03, 1.15, .62, 1.03], [.66, 2.20, .20, 1.44, .58, 1.32],
-      [.04, 2.68, -.34, 1.64, .91, 1.22], [.62, 2.81, -.38, .94, .68, .83],
-      [-.51, 2.85, -.23, .98, .67, .98], [-.25, 2.35, .62, 1.06, .62, .91]];
+    const groups = [[-.80, 2.24, .05, .95, .72, .91], [.73, 2.18, .27, 1.04, .69, 1.02],
+      [.04, 2.68, -.38, 1.18, .78, 1.06], [.69, 2.88, -.25, .76, .68, .80],
+      [-.58, 2.91, -.23, .82, .72, .86], [-.31, 2.30, .68, .91, .66, .80],
+      [-1.02, 2.64, -.42, .69, .59, .76], [.96, 2.58, -.32, .73, .63, .78]];
     for (const [i, [dx, yy, zz, w, h, d]] of groups.entries()) {
       if (distant) p(dx, yy, zz, w, h, d, leaves[i % 4]);
       else foliage.box(dx * scale, yy * scale, zz * scale, w * scale, h * scale, d * scale, leaves[i % 4], 3);
       if (distant) continue;
-      foliage.box((dx + .04) * scale, (yy + h * .53) * scale, (zz - .07) * scale,
-        w * .73 * scale, h * .47 * scale, d * .62 * scale, leaves[3 + i % 2], 3);
       for (let bits = 0; bits < 3; bits++) {
-        foliage.box((dx + (noise() - .5) * w) * scale, (yy + (noise() - .4) * h) * scale,
-          (zz + (noise() - .5) * d) * scale, (.25 + noise() * .20) * scale,
-          (.15 + noise() * .23) * scale, (.24 + noise() * .26) * scale, pick(leaves), 3);
+        foliage.box((dx + (noise() - .5) * w * .72) * scale, (yy + (noise() - .4) * h * .55) * scale,
+          (zz + (noise() - .5) * d * .72) * scale, (.20 + noise() * .18) * scale,
+          (.16 + noise() * .20) * scale, (.20 + noise() * .18) * scale, pick(leaves), 3);
       }
     }
     if (distant) return;
     canopies.push({ geometry: foliage, x, z, scale, phase: noise() * Math.PI * 2 });
     solid(x, 1.1 * scale, z, .36 * scale, 2.2 * scale, .37 * scale);
     shadows.push({ min: [x - 1.08 * scale, 2.12 * scale, z - .75 * scale], max: [x + 1.12 * scale, 2.95 * scale, z + .75 * scale] });
-    if (blossom) for (let i = 0; i < 15; i++) {
-      const n = .043 + noise() * .062;
-      petals.box(x + (noise() - .5) * 4.5, .10 + noise() * 4.6, z + (noise() - .5) * 4.6,
-        n, n * .59, n * .78, pick(leaves.slice(2)), 12);
-    }
   }
 
   for (const [x, z, size, pink] of [
@@ -568,39 +573,76 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   bamboo(-10.33, 36.72, 17);
   bamboo(15.73, 36.01, 17);
 
+  const blockingPlants = [];
   function gardenPlant(x, z) {
-    const h = .19 + noise() * .49, color = pick(MOSS), flower = noise() > .53;
-    box(x, h * .5, z, .046, h, .045, color, 3);
-    box(x - .07, h * .59, z + .013, .18, .047, .052, color, 3, 0, -.28);
-    box(x + .08, h * .37, z, .17, .052, .054, color, 3, 0, .32);
-    if (flower) {
-      const bloom = pick(['e7b8c6', 'dab894', 'ece1b2', 'b091ba', 'b2656d']);
-      box(x, h * 1.04, z, .12, .11, .118, bloom, 2);
-      for (let petal = 0; petal < 4; petal++) {
-        const angle = petal * Math.PI / 2;
-        box(x + Math.cos(angle) * .075, h * 1.04, z + Math.sin(angle) * .075,
-          .08, .06, .08, bloom, 2);
+    const type = noise(), green = pick(['536e49', '627d50', '748955', '82965d', '647653']);
+    if (type < .34) {
+      const blades = 4 + Math.floor(noise() * 4);
+      for (let blade = 0; blade < blades; blade++) {
+        const angle = noise() * Math.PI * 2, height = .22 + noise() * .40;
+        box(x + Math.cos(angle) * .08, height * .5, z + Math.sin(angle) * .08,
+          .055, height, .07, pick(MOSS), 3, 0, angle);
       }
-      box(x, h * 1.10, z, .045, .035, .045, 'e8c878', 4);
+    } else if (type < .57) {
+      for (let leaf = 0; leaf < 5; leaf++) {
+        const angle = leaf * Math.PI * .4 + noise() * .34, reach = .19 + noise() * .13;
+        box(x + Math.cos(angle) * reach * .42, .13 + noise() * .1, z + Math.sin(angle) * reach * .42,
+          .13, .065, reach, pick(MOSS), 3, 0, angle);
+      }
+    } else if (type < .88) {
+      const height = .47 + noise() * .42, bloom = pick(['d995aa', 'e2b47b', 'e7d7a0', 'b7a4cf', 'bf6f7c', 'f0c9c4']);
+      box(x, height * .46, z, .055, height, .055, green, 3);
+      box(x - .10, height * .57, z + .025, .22, .065, .072, green, 3, 0, -.4);
+      box(x + .10, height * .38, z - .015, .21, .063, .069, green, 3, 0, .36);
+      const bloomSize = .14 + noise() * .10;
+      for (let petal = 0; petal < 5; petal++) {
+        const angle = petal * Math.PI * .4;
+        box(x + Math.cos(angle) * bloomSize * .42, height, z + Math.sin(angle) * bloomSize * .42,
+          bloomSize * .67, .072, bloomSize * .58, bloom, 2, 0, angle);
+      }
+      box(x, height + .047, z, .066, .05, .066, 'e8c878', 4);
+    } else {
+      for (let leaf = 0; leaf < 6; leaf++) {
+        const angle = leaf * Math.PI / 3 + noise() * .2, reach = .28 + noise() * .18;
+        const height = .32 + noise() * .45;
+        box(x + Math.cos(angle) * reach * .42, height, z + Math.sin(angle) * reach * .42,
+          reach, .26 + noise() * .10, reach * .84, pick(MOSS), 3);
+      }
+      solid(x, .34, z, .56, .68, .56);
+      blockingPlants.push({ x, z });
     }
   }
-  for (let i = 0; i < 920; i++) {
-    const x = -16.82 + noise() * 33.62, z = 7.64 + noise() * 30.35;
-    if (inPond(x, z) || inArea(x, z, ZEN) || inArea(x, z, TEA) ||
-      paths.some(p => (x - p.x) ** 2 + (z - p.z) ** 2 < p.radius ** 2)) continue;
-    gardenPlant(x, z);
+  function clearPlantSite(x, z, spacing = .76) {
+    return !inPond(x, z) && !inArea(x, z, ZEN) && !inArea(x, z, TEA) &&
+      !(Math.abs(x - moonDeck.x) < 4.3 && Math.abs(z - moonDeck.z) < 3.3) &&
+      !(Math.abs(x - suikinkutsu.x) < 2.1 && Math.abs(z - suikinkutsu.z) < 1.8) &&
+      !plantedTrunks.some(tree => (x - tree.x) ** 2 + (z - tree.z) ** 2 < (tree.radius + 1.1) ** 2) &&
+      !paths.some(route => (x - route.x) ** 2 + (z - route.z) ** 2 < route.radius ** 2) &&
+      !blockingPlants.some(plant => (x - plant.x) ** 2 + (z - plant.z) ** 2 < spacing ** 2);
   }
-  for (let i = 0; i < 800; i++) {
-    const x = -36.7 + noise() * 73.4, z = 37 + noise() * 31.2;
-    if (inPond(x, z) || inArea(x, z, ZEN) || inArea(x, z, TEA) ||
-      Math.abs(x - moonDeck.x) < 4.3 && Math.abs(z - moonDeck.z) < 3.3 ||
-      Math.abs(x - suikinkutsu.x) < 2.1 && Math.abs(z - suikinkutsu.z) < 1.8 ||
-      paths.some(p => (x - p.x) ** 2 + (z - p.z) ** 2 < p.radius ** 2)) continue;
+  const plantBeds = [
+    [-34, 12, 4.5, 3.1, 70], [-25, 17, 4.2, 3.7, 68], [-32, 29, 4.5, 4.2, 78],
+    [-20, 12, 3.5, 3.2, 48], [-19, 34, 4.0, 3.4, 66], [19, 11, 4.8, 3.2, 65],
+    [28, 16, 5.8, 4.2, 78], [31, 27, 5.0, 4.6, 72], [23, 35, 4.3, 3.5, 62],
+    [-25, 42, 4.8, 3.8, 70], [-32, 56, 4.6, 6.2, 100], [-20, 57, 4.2, 4.6, 72],
+    [-3, 52, 4.0, 5.8, 74], [33, 47, 4.8, 5.6, 86], [29, 62, 5.3, 4.8, 82],
+    [-8, 66, 3.8, 3.2, 50]
+  ];
+  for (const [cx, cz, rx, rz, count] of plantBeds) for (let i = 0; i < count; i++) {
+    const angle = noise() * Math.PI * 2, radius = Math.sqrt(noise());
+    const x = cx + Math.cos(angle) * radius * rx, z = cz + Math.sin(angle) * radius * rz;
+    if (!clearPlantSite(x, z)) continue;
     gardenPlant(x, z);
   }
   for (const [x, z] of [[-.48, 12.66], [7.31, 14.02], [1.89, 17.27], [13.6, 19.21], [-3.88, 24.27],
     [10.7, 27.38], [-10.27, 29.48], [14.34, 30.28], [6.25, 34.5]]) {
-    for (let i = 0; i < 10; i++) gardenPlant(x + (noise() - .5) * 1.78, z + (noise() - .5) * 1.64);
+    let planted = 0;
+    for (let attempt = 0; attempt < 42 && planted < 9; attempt++) {
+      const px = x + (noise() - .5) * 1.25, pz = z + (noise() - .5) * 1.20;
+      if (!clearPlantSite(px, pz, .82)) continue;
+      gardenPlant(px, pz);
+      planted++;
+    }
   }
   for (const [x, z] of [[10.42, 16.75], [12.12, 18.65], [11.68, 23.17], [5.93, 24.22], [2.93, 18.75], [7.9, 15.4]]) {
     box(x, WATER + .021, z, .54, .031, .49, '6b7951', 3, 0, noise() * 2);
@@ -668,10 +710,12 @@ export function buildGarden(geom, tiles, solid, light, shadows) {
   const clouds = Array.from({ length: 7 }, (_, index) => {
     const cloud = new Geometry();
     const x = index * 1.7;
-    cloud.box(x, 0, 0, 2.5, .48, 1.45, 'f7f1df', 3, .12);
-    cloud.box(x - .72, -.03, .12, 1.52, .39, 1.25, 'fff8e7', 3, .12);
-    cloud.box(x + .78, -.02, -.12, 1.48, .38, 1.19, 'ede9dc', 3, .1);
-    cloud.box(x + .04, .24, -.05, 1.6, .38, 1.24, 'fff8e9', 3, .12);
+    cloud.box(x, 0, 0, 1.68, .48, 1.25, 'fbf8ef', 3, .16);
+    cloud.box(x - .92, .015, .06, 1.05, .45, 1.11, 'fffaf0', 3, .17);
+    cloud.box(x + .87, .01, -.08, 1.12, .43, 1.07, 'f4f1e9', 3, .15);
+    cloud.box(x - .40, .28, -.04, 1.05, .43, .99, 'fffdf6', 3, .18);
+    cloud.box(x + .47, .22, .06, .88, .38, .91, 'fbf8f0', 3, .17);
+    cloud.box(x - .12, -.20, .02, 1.22, .20, .88, 'e9edf0', 3, .08);
     return cloud;
   });
   return { birds, koi, butterflies, dragonfly, frog, frogPositions: frogs, fireflies, petals, clouds, canopies, ornaments, actions,

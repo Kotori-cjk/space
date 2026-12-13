@@ -735,10 +735,15 @@ async function boot() {
           const z = 17.4 + fish * 2.12 + Math.cos(t * .81) * .75;
           renderer.draw(koi[fish][Math.floor(time / 230 + fish) % 2], [x, -.025, z], Math.sin(t) * .72);
         }
-        for (let petal = 0; petal < 5; petal++) {
-          const t = time * .00017 + petal * 1.31;
-          renderer.draw(petals, [Math.sin(t * .7 + petal) * 5, .55 + (1 + Math.sin(t * 1.8)) * 1.55,
-            16 + ((time * .0012 + petal * 5) % 23)], t);
+        const blossomTrees = [[-5.5, 13.3], [15.9, 17.1], [-12.4, 28.3], [15.2, 32.9],
+          [-6.7, 36.6], [-29.2, 44.7], [-30.7, 62.3], [.4, 68.1], [27.2, 68.2]];
+        for (let petal = 0; petal < 24; petal++) {
+          const [sourceX, sourceZ] = blossomTrees[petal % blossomTrees.length];
+          const phase = petal * 1.73, fall = (time * .000085 + petal * .137) % 1;
+          const drift = time * .00025 + phase;
+          renderer.draw(petals, [sourceX + Math.sin(drift) * 1.35,
+            3.0 - fall * 2.85 + Math.sin(drift * 1.6) * .16,
+            sourceZ + fall * 4.3 + Math.cos(drift) * .76], drift);
         }
         for (let tree = 0; tree < canopies.length; tree++) {
           const canopy = world.canopies[tree], sway = Math.sin(time * .00072 + canopy.phase);
