@@ -1652,8 +1652,9 @@ function syncProvider() {
 }
 
 function setupSyncProviders() {
-  const select = document.getElementById('sync-provider');
-  if (!select) return;
+  const settings = document.getElementById('sync-settings');
+  settings.parentElement.prepend(settings);
+  const choices = settings.querySelectorAll('#sync-provider button');
   const gistPanel = document.getElementById('gist-sync-panel');
   const drivePanel = document.getElementById('drive-sync-panel');
   let currentProvider;
@@ -1663,21 +1664,25 @@ function setupSyncProviders() {
     if (currentProvider === 'drive') driveSync.requireDirection();
     if (nextProvider === 'drive') window.spaceSync?.pauseForDrive?.();
     currentProvider = nextProvider;
-    select.value = nextProvider;
-    gistPanel.hidden = select.value === 'drive';
+    for (const choice of choices) {
+      choice.setAttribute('aria-pressed', String(choice.value === nextProvider));
+    }
+    gistPanel.hidden = nextProvider === 'drive';
     drivePanel.hidden = !gistPanel.hidden;
     driveSync.providerChanged();
   };
   driveSync.init(drivePanel);
-  select.addEventListener('change', () => {
+  function chooseProvider(event) {
+    const provider = event.currentTarget.value;
+    if (provider === currentProvider) return;
     if (window.spaceSync?.busy || driveSync.busy) {
-      select.value = syncProvider();
       showToast('同步操作正在进行，请稍后切换服务');
       return;
     }
-    localStorage.setItem(SYNC_PROVIDER_KEY, select.value);
+    localStorage.setItem(SYNC_PROVIDER_KEY, provider);
     update();
-  });
+  }
+  for (const choice of choices) choice.addEventListener('click', chooseProvider);
   window.addEventListener('storage', event => {
     if (event.key === SYNC_PROVIDER_KEY) update();
   });

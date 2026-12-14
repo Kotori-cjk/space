@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-    <link rel="stylesheet" href="style.css?v=note-categories-2">
+    <link rel="stylesheet" href="style.css?v=sync-choices-1">
     <link rel="stylesheet" href="theme/seika.css?v=seika-hand-1">
     <link rel="stylesheet" href="subjects.css?v=subjects-4">
     <link rel="stylesheet" href="theme/book-room/vendor/openpageflip.css">
@@ -136,13 +136,12 @@
                     <p class="upload-hint">填写本机 Space 或已配置登录的其他私有站点根地址。地址仅保存在当前浏览器。</p>
                     <button id="private-study-save" class="btn btn-secondary btn-sm" type="button">保存入口</button>
                 </div>
-                <div class="settings-group">
-                    <h3>☁️ 跨设备同步</h3>
-                    <label for="sync-provider">同步服务</label>
-                    <select id="sync-provider" class="sync-provider">
-                        <option value="gist">GitHub Gist</option>
-                        <option value="drive">Google Drive</option>
-                    </select>
+                <div class="settings-group" id="sync-settings">
+                    <h3 id="sync-heading">☁️ 跨设备同步</h3>
+                    <div id="sync-provider" role="group" aria-labelledby="sync-heading">
+                        <button type="button" value="drive" aria-controls="drive-sync-panel" aria-pressed="false">Google Drive</button>
+                        <button type="button" value="gist" aria-controls="gist-sync-panel" aria-pressed="true">GitHub Gist</button>
+                    </div>
                     <div id="gist-sync-panel" class="sync-panel">
                         <strong id="sync-account">尚未连接 GitHub Gist</strong>
                         <p id="sync-status">正在初始化同步功能…</p>
@@ -226,7 +225,7 @@
     <script src="sync/github-gist-sync.bundle.js?v=sync-provider-1"></script>
     <button class="bg-view-exit" id="bg-view-exit">🖼️ 点击或按 Esc 退出观赏</button>
     <div class="save-toast" id="save-toast"></div>
-    <script type="module" src="app.js?v=agent-notes-2"></script>
+    <script type="module" src="app.js?v=sync-choices-1"></script>
     <script type="module">
         import { SITE_CONFIG } from './site-config.js';
         document.getElementById('public-recite-link').href = SITE_CONFIG.reciteUrl;
