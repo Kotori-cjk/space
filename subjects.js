@@ -223,7 +223,11 @@ export function setupSubjectPages(library, renderBody, onError) {
       ${url ? `<a class="btn btn-secondary btn-sm subject-resource-link" href="${escapeText(url)}" target="_blank" rel="noreferrer">打开资料链接 ↗</a>` : ''}
       ${page.files.length ? `<ul class="subject-file-list">${page.files.map(file => `<li><button class="btn btn-secondary btn-sm" type="button" data-action="download" data-id="${file.id}">${escapeText(file.name)}</button></li>`).join('')}</ul>` : ''}
       </article></div>` : '<p class="subject-hint">还没有学科页面。</p>'}`;
-    if (page) renderBody(region.querySelector('.subject-page-reader .note-body'), page.body);
+    if (page) {
+      const body = region.querySelector('.subject-page-reader .note-body');
+      renderBody(body, page.body);
+      addChapterIndex(body);
+    }
   }
 
   region.addEventListener('click', async event => {
@@ -261,4 +265,73 @@ export function downloadBlob(blob, name) {
 export async function readSubjectPack(file) {
   const payload = JSON.parse(await file.text());
   return payload?.subjectLibrary ?? payload;
+}
+
+
+export function scrollToReadingTarget(target) {
+  const viewport = target.closest('.folio-viewport');
+  if (!viewport) {
+    target.scrollIntoView({ block:'start', behavior:'instant' });
+    return;
+  }
+  const top = viewport.getBoundingClientRect().top;
+  const padding = parseFloat(getComputedStyle(viewport).paddingTop);
+  const offset = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+  viewport.scrollTop += target.getBoundingClientRect().top - top - padding - offset;
+  requestAnimationFrame(() => {
+    const pageTop = viewport.getBoundingClientRect().top;
+    const header = document.getElementById('header').getBoundingClientRect().bottom;
+    if (pageTop < header || pageTop > innerHeight / 2) {
+      window.scrollBy({ top:pageTop - header - 6, behavior:'instant' });
+    }
+  });
+}
+
+// Build navigation from rendered Markdown only. Never persist generated markup.
+export function addChapterIndex(body) {
+  const headings = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6')]
+    .filter(node => !node.closest('blockquote,pre') && node.textContent.trim());
+  if (!headings.length) return;
+  const levels = headings.map(node => Number(node.tagName[1]));
+  let chapter = Math.min(...levels);
+  // A single leading document title often precedes the actual chapters.
+  if (levels[0] === chapter && levels.lastIndexOf(chapter) === 0 && headings.length > 1) {
+    chapter = Math.min(...levels.slice(1));
+  }
+  const index = document.createElement('details');
+  index.className = 'chapter-index';
+  index.open = true;
+  index.innerHTML = `<summary>章节目录</summary>
+    <nav aria-label="章节目录"><button type="button" class="chapter-mode" aria-pressed="false">只看章标题</button></nav>`;
+  const nav = index.querySelector('nav');
+  const mode = nav.querySelector('button');
+  mode.hidden = !levels.some(level => level > chapter);
+  mode.onclick = () => {
+    const compact = nav.classList.toggle('chapters-only');
+    mode.setAttribute('aria-pressed', String(compact));
+    mode.textContent = compact ? '展开小节' : '只看章标题';
+  };
+  headings.forEach((heading, i) => {
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.textContent = heading.textContent.trim();
+    if (levels[i] > chapter) link.className = 'chapter-section';
+    heading.classList.add('chapter-target');
+    heading.tabIndex = -1;
+    link.onclick = () => {
+      index.open = false;
+      nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      link.setAttribute('aria-current', 'location');
+      heading.focus({ preventScroll:true });
+      scrollToReadingTarget(heading);
+    };
+    nav.append(link);
+  });
+  index.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      index.open = false;
+      index.querySelector('summary').focus({ preventScroll:true });
+    }
+  });
+  body.prepend(index);
 }

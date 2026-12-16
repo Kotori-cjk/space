@@ -1,7 +1,7 @@
 import {
   IMAGE_STORE as IDB_STORE, LEGACY_SUBJECTS, SPACE_STATE_KEY as STORAGE_KEY, downloadBlob, findStudySubject, isLocalSubject,
-  openSpaceDatabase, openSubjectLibrary, readSubjectPack, resourceUrl, setupSubjectPages
-} from './subjects.js?v=5';
+  addChapterIndex, scrollToReadingTarget, openSpaceDatabase, openSubjectLibrary, readSubjectPack, resourceUrl, setupSubjectPages
+} from './subjects.js?v=6';
 import {
   SITE_CONFIG, LOCAL_STUDY_BASE, PRIVATE_STUDY_URL_KEY,
   onlineTrainingUrl, parsePrivateStudyBase, savedPrivateStudyBase, subjectCardUrl
@@ -760,6 +760,7 @@ function filterNoteCatalog(text) {
 function changeNoteCategory(subj, action, id) {
   const select = document.getElementById('note-category-input');
   if (action === 'write') {
+    document.querySelector('.note-catalog').open = false;
     if (document.getElementById('note-textarea').dataset.editingNote) {
       showToast('请先保存或取消正在编辑的笔记。');
       return;
@@ -905,6 +906,7 @@ function renderNotes(subj) {
   });
 
   el.innerHTML = html;
+  el.querySelectorAll('.note-card .note-body').forEach(addChapterIndex);
   updateNoteCatalog(subj, previousGroups);
   renderLatex(el);
 }
@@ -1730,6 +1732,9 @@ function setupEvents() {
   document.getElementById('note-category-name').addEventListener('input', e => e.target.setCustomValidity(''));
 
   vn.addEventListener('click', e => {
+    if (e.target.closest('.chapter-index')) vn.querySelector('.note-catalog').open = false;
+  }, true);
+  vn.addEventListener('click', e => {
     const stickerRemove = e.target.closest('[data-sticker-remove]');
     if (stickerRemove) {
       const editor = stickerRemove.closest('.sticker-editor');
@@ -1740,7 +1745,13 @@ function setupEvents() {
     if (scrollEntry) {
       const target = document.getElementById('note-anchor-' + scrollEntry.dataset.scrollTo);
       if (target) {
-        target.scrollIntoView({behavior:'smooth', block:'start'});
+        scrollEntry.closest('.note-catalog').open = false;
+        if (target.classList.contains('collapsed')) {
+          const fold = target.querySelector('[data-note-fold]');
+          target.classList.remove('collapsed');
+          fold.textContent = '折叠';
+        }
+        scrollToReadingTarget(target);
         target.classList.remove('note-highlight');
         void target.offsetWidth;
         target.classList.add('note-highlight');
@@ -1807,7 +1818,7 @@ function setupEvents() {
       const ta = document.getElementById('note-textarea');
       const pv = document.getElementById('note-preview');
       if (pv.style.display==='none') {
-        pv.replaceChildren(safeMarkdown(ta.value, true).content); renderLatex(pv); pv.style.display='block'; ta.style.display='none';
+        pv.replaceChildren(safeMarkdown(ta.value, true).content); addChapterIndex(pv); renderLatex(pv); pv.style.display='block'; ta.style.display='none';
         e.target.textContent='✏️ 编辑';
       } else {
         pv.style.display='none'; ta.style.display=''; e.target.textContent='👁 预览';
@@ -1855,8 +1866,9 @@ function setupEvents() {
       const d = JSON.parse(fold.dataset.noteFold);
       const note = state.notes[d.subj]?.[d.date]?.[d.idx];
       if (note) {
-        note.collapsed = !note.collapsed;
-        save(); renderNotes(d.subj);
+        note.collapsed = fold.closest('.note-card').classList.toggle('collapsed');
+        fold.textContent = note.collapsed ? '展开' : '折叠';
+        save();
       }
     }
   });
