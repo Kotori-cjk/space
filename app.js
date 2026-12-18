@@ -1,7 +1,7 @@
 import {
   IMAGE_STORE as IDB_STORE, LEGACY_SUBJECTS, SPACE_STATE_KEY as STORAGE_KEY, downloadBlob, findStudySubject, isLocalSubject,
   addChapterIndex, scrollToReadingTarget, openSpaceDatabase, openSubjectLibrary, readSubjectPack, resourceUrl, setupSubjectPages
-} from './subjects.js?v=6';
+} from './subjects.js?v=7';
 import {
   SITE_CONFIG, LOCAL_STUDY_BASE, PRIVATE_STUDY_URL_KEY,
   onlineTrainingUrl, parsePrivateStudyBase, savedPrivateStudyBase, subjectCardUrl
@@ -715,14 +715,26 @@ function updateNoteCatalog(subj, previousGroups) {
     }
   }
 
-  catalog.innerHTML = categories.map(({ id, name }) => {
+  // The sidebar and reader share one category order. Moving cards preserves
+  // the original date/index used by edit, fold and delete, and any draft.
+  const reader = document.getElementById('note-chapters');
+  const cards = new Map([...reader.querySelectorAll('.note-card')].map(card => [card.id, card]));
+  reader.replaceChildren();
+  catalog.innerHTML = categories.map(({ id, name }, position) => {
     const notes = groups.get(id);
+    const chapter = document.createElement('section');
+    chapter.className = 'note-chapter';
+    chapter.id = 'reading-chapter-' + position;
+    chapter.innerHTML = `<h3 tabindex="-1"><span>${String(position + 1).padStart(2, '0')}</span>${escHtml(name)}</h3>`;
+    for (const note of notes) chapter.append(cards.get('note-anchor-' + note.id));
+    if (!notes.length) chapter.insertAdjacentHTML('beforeend', '<p class="note-category-empty">暂无笔记</p>');
+    reader.append(chapter);
     const entries = notes.map(note => {
       const title = note.title || note.content?.substring(0, 20) || '无标题';
       return `<button type="button" class="catalog-entry note-catalog-entry" data-scroll-to="${escHtml(note.id)}">${escHtml(title)}</button>`;
     }).join('');
     return `<details class="note-catalog-category" data-note-category="${escHtml(id)}"${opened.has(id) ? ' open' : ''}>
-      <summary><span class="note-category-name">${escHtml(name)}</span> <span class="note-category-count">${notes.length} 条</span></summary>
+      <summary aria-label="展开或折叠${escHtml(name)}"><button type="button" class="note-category-name" data-chapter="${position}">${escHtml(name)}</button><span class="note-category-count">${notes.length} 条</span></summary>
       <div class="note-category-entries">${entries || '<p class="note-category-empty">暂无笔记</p>'}</div>
       <div class="note-category-actions">
         <button type="button" class="btn btn-secondary btn-sm" data-note-category-action="write">写笔记</button>
@@ -732,18 +744,20 @@ function updateNoteCatalog(subj, previousGroups) {
     </details>`;
   }).join('');
   filterNoteCatalog(document.getElementById('catalog-search').value);
+  document.getElementById('view-notes').readingRail.refresh();
 }
 
 function filterNoteCatalog(text) {
   const query = text.trim().toLocaleLowerCase();
   let found = false;
   for (const group of document.querySelectorAll('#note-catalog-groups details')) {
+    const matches = group.querySelector('.note-category-name').textContent.toLocaleLowerCase().includes(query);
     for (const entry of group.querySelectorAll('.note-catalog-entry')) {
-      entry.hidden = !entry.textContent.toLocaleLowerCase().includes(query);
+      entry.hidden = !matches && !entry.textContent.toLocaleLowerCase().includes(query);
     }
     if (query) {
       group.dataset.wasOpen ??= String(group.open);
-      group.hidden = !group.querySelector('.note-catalog-entry:not([hidden])');
+      group.hidden = !matches && !group.querySelector('.note-catalog-entry:not([hidden])');
       group.open = !group.hidden;
       found ||= !group.hidden;
     } else {
@@ -755,12 +769,18 @@ function filterNoteCatalog(text) {
     }
   }
   document.getElementById('note-catalog-no-results').hidden = !query || found;
+  updateChapterToggle();
+}
+
+function updateChapterToggle() {
+  const button = document.getElementById('chapter-toggle');
+  button.textContent = document.querySelector('#note-catalog-groups details[open]:not([hidden])') ? '只看章名' : '全部展开';
 }
 
 function changeNoteCategory(subj, action, id) {
   const select = document.getElementById('note-category-input');
   if (action === 'write') {
-    document.querySelector('.note-catalog').open = false;
+    document.getElementById('view-notes').readingRail.dismiss();
     if (document.getElementById('note-textarea').dataset.editingNote) {
       showToast('请先保存或取消正在编辑的笔记。');
       return;
@@ -835,7 +855,6 @@ function saveNoteCategory(dialog) {
 function renderNotes(subj) {
   const el = document.getElementById('view-notes');
   const notes = state.notes[subj] || {};
-  const todayStr = today();
   const dates = Object.keys(notes).sort().reverse();
 
   let totalNotes = 0;
@@ -845,18 +864,17 @@ function renderNotes(subj) {
   const sameSubject = previousCatalog?.dataset.subject === subj;
   const previousGroups = sameSubject ? previousCatalog.querySelector('#note-catalog-groups') : null;
   const query = sameSubject ? previousCatalog.querySelector('#catalog-search').value : '';
-  const catalogOpen = !sameSubject || previousCatalog.open;
 
-  let html = `<details class="catalog-card note-catalog" data-subject="${escHtml(subj)}"${catalogOpen ? ' open' : ''}>
-    <summary class="note-catalog-heading"><span>笔记目录</span> <span class="note-category-count">${totalNotes} 条</span></summary>
+  let html = `<div class="note-catalog" data-subject="${escHtml(subj)}">
     <div class="note-catalog-toolbar">
-      <input type="search" class="catalog-search" id="catalog-search" aria-label="搜索笔记标题" placeholder="搜索标题…" value="${escHtml(query)}">
+      <input type="search" class="catalog-search" id="catalog-search" aria-label="搜索章节或笔记" placeholder="搜索章节或笔记…" value="${escHtml(query)}">
+      <button type="button" id="chapter-toggle">全部展开</button>
       <button type="button" class="btn btn-secondary btn-sm" data-note-category-action="create">新建分类</button>
     </div>
     <div id="note-catalog-groups"></div>
     <p id="note-catalog-no-results" class="note-category-empty" hidden>没有匹配的笔记</p>
-  </details>
-  <div class="note-input-area">
+  </div>
+  <div class="reading-notes"><div class="note-input-area">
     <h4>📝 写笔记</h4>
     <div class="note-editor-fields">
       <input type="text" id="note-title-input" class="note-title-input" aria-label="笔记标题" placeholder="标题（知识点名称）…">
@@ -880,18 +898,17 @@ function renderNotes(subj) {
   if (!totalNotes) {
     html += `<div class="task-empty"><div class="big-icon">📝</div><p>还没有笔记，写下你的第一条吧~</p></div>`;
   }
+  html += '<div id="note-chapters">';
   dates.forEach(date => {
     const dayNotes = notes[date];
     if (!dayNotes || !dayNotes.length) return;
-    const label = date===todayStr ? `📅 今天 (${date})` : `📅 ${date}`;
-    html += `<div class="note-date-group"><div class="note-date-label">${label}</div>`;
     dayNotes.slice().reverse().forEach((n,i) => {
       const realIdx = dayNotes.length - 1 - i;
-      html += `<div class="note-card${n.collapsed ? ' collapsed' : ''}" id="note-anchor-${n.id}">
+      html += `<div class="note-card${n.collapsed ? ' collapsed' : ''}" id="note-anchor-${escHtml(n.id)}">
         <div class="note-card-head">
           <div>
             ${n.title ? `<div class="note-title-heading">${escHtml(n.title)}</div>` : ''}
-            <div class="note-time">${n.time}${n.updatedAt ? ` · 更新于 ${n.updatedAt}` : ''}</div>
+            <div class="note-time">${escHtml(n.time || date)}${n.updatedAt ? ` · 更新于 ${n.updatedAt}` : ''}</div>
           </div>
           <div class="note-card-actions">
             <button class="note-fold" data-note-edit='${JSON.stringify({subj,date,idx:realIdx})}'>编辑</button>
@@ -902,11 +919,10 @@ function renderNotes(subj) {
         <button class="note-delete" data-note-del='${JSON.stringify({subj,date,idx:realIdx})}'>✕</button>
       </div>`;
     });
-    html += `</div>`;
   });
 
-  el.innerHTML = html;
-  el.querySelectorAll('.note-card .note-body').forEach(addChapterIndex);
+  el.innerHTML = html + '</div></div>';
+  el.readingRail = addChapterIndex(el.querySelector('.reading-notes'), el.querySelector('.note-catalog'));
   updateNoteCatalog(subj, previousGroups);
   renderLatex(el);
 }
@@ -1731,8 +1747,8 @@ function setupEvents() {
   document.getElementById('note-category-cancel').addEventListener('click', () => categoryDialog.close());
   document.getElementById('note-category-name').addEventListener('input', e => e.target.setCustomValidity(''));
 
-  vn.addEventListener('click', e => {
-    if (e.target.closest('.chapter-index')) vn.querySelector('.note-catalog').open = false;
+  vn.addEventListener('toggle', event => {
+    if (event.target.matches('.note-catalog-category')) updateChapterToggle();
   }, true);
   vn.addEventListener('click', e => {
     const stickerRemove = e.target.closest('[data-sticker-remove]');
@@ -1741,11 +1757,27 @@ function setupEvents() {
       updateStickerPicker(editor, stickerKeys(editor).filter(key => key !== stickerRemove.dataset.stickerRemove));
       return;
     }
+    if (e.target.id === 'chapter-toggle') {
+      const groups = [...vn.querySelectorAll('#note-catalog-groups details:not([hidden])')];
+      const expand = !groups.some(group => group.open);
+      groups.forEach(group => { group.open = expand; });
+      updateChapterToggle();
+      return;
+    }
+    const chapter = e.target.closest('[data-chapter]');
+    if (chapter) {
+      e.preventDefault();
+      const target = document.getElementById('reading-chapter-' + chapter.dataset.chapter);
+      vn.readingRail.dismiss();
+      target.querySelector('h3').focus({ preventScroll:true });
+      scrollToReadingTarget(target);
+      return;
+    }
     const scrollEntry = e.target.closest('[data-scroll-to]');
     if (scrollEntry) {
       const target = document.getElementById('note-anchor-' + scrollEntry.dataset.scrollTo);
       if (target) {
-        scrollEntry.closest('.note-catalog').open = false;
+        vn.readingRail.dismiss();
         if (target.classList.contains('collapsed')) {
           const fold = target.querySelector('[data-note-fold]');
           target.classList.remove('collapsed');
@@ -1818,7 +1850,7 @@ function setupEvents() {
       const ta = document.getElementById('note-textarea');
       const pv = document.getElementById('note-preview');
       if (pv.style.display==='none') {
-        pv.replaceChildren(safeMarkdown(ta.value, true).content); addChapterIndex(pv); renderLatex(pv); pv.style.display='block'; ta.style.display='none';
+        pv.replaceChildren(safeMarkdown(ta.value, true).content); vn.readingRail.read(); renderLatex(pv); pv.style.display='block'; ta.style.display='none';
         e.target.textContent='✏️ 编辑';
       } else {
         pv.style.display='none'; ta.style.display=''; e.target.textContent='👁 预览';
