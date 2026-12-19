@@ -394,3 +394,9 @@ body.bg-viewing .bg-view-exit { display:flex; }
 
 [data-space-demo] #subject-nav .subject-link { display: none !important; }
 [data-space-demo] a[aria-disabled="true"] { pointer-events: none; opacity: .55; }
+
+.task-step [data-step-move] { white-space:nowrap; padding:4px 8px; }
+#step-move-dialog p { overflow-wrap:anywhere; max-height:20vh; overflow:auto; }
+#step-move-dialog label { display:block; margin:14px 0; }
+#step-move-dialog select { display:block; width:100%; margin-top:5px; padding:9px; border:1px solid var(--border); border-radius:8px; font:inherit; }
+#step-move-dialog small { color:var(--seika-muted); line-height:1.6; }

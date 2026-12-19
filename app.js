@@ -1192,6 +1192,53 @@ function saveTaskChanges() {
   void checkTaskReminders();
 }
 
+function openStepMove(source, step) {
+  if (!step) return;
+  const dialog = document.getElementById('step-move-dialog');
+  const form = dialog.querySelector('form');
+  const date = form.elements.day;
+  const target = form.elements.destination;
+  const submit = form.querySelector('[type="submit"]');
+  dialog.querySelector('p').textContent = step.text;
+  date.value = source.date;
+  function listTargets() {
+    target.replaceChildren(new Option('拆成独立任务', ''));
+    for (const task of state.tasks) {
+      if (task === source || task.date !== date.value || task.id === editingTaskId) continue;
+      target.add(new Option(`${task.title} · ${subjectById(task.subject)?.name || '通用'}`, task.id));
+    }
+    submit.textContent = '确认拆分';
+  }
+  listTargets();
+  date.oninput = listTargets;
+  target.onchange = () => { submit.textContent = target.value ? '确认移动' : '确认拆分'; };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const destination = state.tasks.find(task => task.id === target.value);
+    const index = source.steps.indexOf(step);
+    dialog.close();
+    if (!state.tasks.includes(source) || index < 0 || (target.value &&
+        (!destination || destination === source || destination.date !== date.value || destination.id === editingTaskId))) {
+      showToast('任务已变化，请重新选择');
+      return;
+    }
+    source.steps.splice(index, 1);
+    if (source.steps.length) source.done = source.steps.every(item => item.done);
+    if (destination) {
+      destination.steps.push(step);
+      destination.done = destination.steps.every(item => item.done);
+    } else {
+      state.tasks.push({ id:uid(), title:step.text, date:date.value, subject:source.subject,
+        done:step.done, ddl:step.ddl || source.ddl, steps:[], stickers:[], detail:'', inTodo:false });
+    }
+    taskSelectedDate = date.value;
+    taskCalendarMonth = date.value.slice(0, 7);
+    saveTaskChanges();
+    showToast(destination ? `已移至 ${date.value}「${destination.title}」` : `已拆为 ${date.value} 的独立任务`);
+  };
+  dialog.showModal();
+}
+
 function moveTaskToDate(task, date) {
   if (!task || task.date === date) return;
   const time = Date.now();
@@ -1341,6 +1388,7 @@ function renderTaskGroups(groups) {
               <button class="task-step-check${step.done?' checked':''}" data-task-step-toggle="${t._idx}" data-step-idx="${stepIdx}" aria-label="切换子步骤状态">${step.done?'✓':''}</button>
               <span class="task-step-text">${escHtml(step.text)}</span>
               ${ddlBadge(step.ddl || t.ddl, step.done || t.done)}
+              <button type="button" class="btn btn-secondary btn-sm" data-step-move="${t._idx}" data-step-idx="${stepIdx}">移动 / 拆分</button>
             </div>`).join('')}
           </div>` : ''}
           <div class="task-meta"><span class="task-tag ${tagCls}">${tagName}</span>${taskIndexMode === 'category' ? `<time class="task-progress" datetime="${escHtml(t.date)}">${escHtml(t.date)}</time>` : ''}${steps.length ? `<span class="task-progress">${completedSteps}/${steps.length} 子步骤</span>` : ''}${ddlBadge(t.ddl, t.done)}</div>
@@ -2173,6 +2221,12 @@ function setupEvents() {
       if (taskSelectedDate) { taskSelectedDate = today(); taskCalendarMonth = today().slice(0, 7); }
       save(); renderAll();
       void checkTaskReminders();
+      return;
+    }
+    const moveStep = e.target.closest('[data-step-move]');
+    if (moveStep) {
+      const source = state.tasks[+moveStep.dataset.stepMove];
+      openStepMove(source, source?.steps[+moveStep.dataset.stepIdx]);
       return;
     }
     const stepToggle = e.target.closest('[data-task-step-toggle]');

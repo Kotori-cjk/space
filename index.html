@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-    <link rel="stylesheet" href="style.css?v=chaldea-1">
+    <link rel="stylesheet" href="style.css?v=step-move-1">
     <link rel="stylesheet" href="theme/seika.css?v=seika-hand-1">
     <link rel="stylesheet" href="subjects.css?v=reading-rail-1">
     <link rel="stylesheet" href="theme/book-room/vendor/openpageflip.css">
@@ -205,6 +205,19 @@
         </div>
     </div>
 
+    <dialog id="step-move-dialog" class="note-category-dialog" aria-labelledby="step-move-title">
+        <form>
+            <h2 id="step-move-title">移动或拆分子任务</h2>
+            <p></p>
+            <label>目标日期<input type="date" name="day" required></label>
+            <label>移至当天任务<select name="destination"></select></label>
+            <small>保留子任务单独设置的截止时间。未设置时，移入后跟随新任务，拆分时沿用原任务的截止时间。</small>
+            <div class="note-category-dialog-actions">
+                <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">取消</button>
+                <button type="submit" class="btn btn-primary">确认拆分</button>
+            </div>
+        </form>
+    </dialog>
     <dialog id="note-category-dialog" class="note-category-dialog" aria-labelledby="note-category-dialog-title" aria-describedby="note-category-dialog-description">
         <form>
             <h2 id="note-category-dialog-title"></h2>
@@ -225,7 +238,7 @@
     <script src="sync/github-gist-sync.bundle.js?v=sync-provider-1"></script>
     <button class="bg-view-exit" id="bg-view-exit">🖼️ 点击或按 Esc 退出观赏</button>
     <div class="save-toast" id="save-toast"></div>
-    <script type="module" src="app.js?v=chaldea-1"></script>
+    <script type="module" src="app.js?v=step-move-1"></script>
     <script type="module">
         import { SITE_CONFIG } from './site-config.js';
         document.getElementById('public-recite-link').href = SITE_CONFIG.reciteUrl;
