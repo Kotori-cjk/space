@@ -101,7 +101,7 @@ function fileIds(subjects) {
   return subjects.flatMap(subject => subject.pages.flatMap(page => page.files.map(file => file.id)));
 }
 
-export async function openSubjectLibrary(db) {
+export async function openSubjectLibrary(db, seedLegacy = true) {
   function read(key) {
     return new Promise((resolve, reject) => {
       const request = db.transaction(MATERIAL_STORE).objectStore(MATERIAL_STORE).get(key);
@@ -147,7 +147,7 @@ export async function openSubjectLibrary(db) {
   }
 
   // The first local-first release wrote an empty catalog at revision 1.
-  if (!revision || (revision === 1 && !subjects.length)) {
+  if (seedLegacy && (!revision || (revision === 1 && !subjects.length))) {
     try { await write(LEGACY_SUBJECTS.map(legacyCard)); }
     catch (error) {
       if (error.name !== 'InvalidStateError') throw error;
@@ -156,6 +156,10 @@ export async function openSubjectLibrary(db) {
   }
 
   return {
+    get isDefaultCatalog() {
+      return projectLinks === null && (!subjects.length || (revision <= 2 &&
+        JSON.stringify(subjects) === JSON.stringify(LEGACY_SUBJECTS.map(legacyCard))));
+    },
     get subjects() { return subjects; },
     get projectLinks() { return projectLinks; },
     readFile: read,

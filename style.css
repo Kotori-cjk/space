@@ -391,3 +391,6 @@ body.bg-viewing .bg-view-exit { display:flex; }
     .task-step { align-items:flex-start; flex-wrap:wrap; }
     .task-step .task-ddl { margin-left:26px; }
 }
+
+[data-space-demo] #subject-nav .subject-link { display: none !important; }
+[data-space-demo] a[aria-disabled="true"] { pointer-events: none; opacity: .55; }

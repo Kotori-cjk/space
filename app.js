@@ -1,7 +1,7 @@
 import {
   IMAGE_STORE as IDB_STORE, LEGACY_SUBJECTS, SPACE_STATE_KEY as STORAGE_KEY, downloadBlob, findStudySubject, isLocalSubject,
   addChapterIndex, scrollToReadingTarget, openSpaceDatabase, openSubjectLibrary, readSubjectPack, resourceUrl, setupSubjectPages
-} from './subjects.js?v=7';
+} from './subjects.js?v=8';
 import {
   SITE_CONFIG, LOCAL_STUDY_BASE, PRIVATE_STUDY_URL_KEY,
   onlineTrainingUrl, parsePrivateStudyBase, savedPrivateStudyBase, subjectCardUrl
@@ -162,7 +162,51 @@ function load() {
   return false;
 }
 
+// Display-only samples stay outside the saved state, sync and material store.
+const samples = [
+  ['迦勒底观测', '示巴观测', '未来观测透镜校准', '依次校准三组透镜，记录星图边缘的偏差。', '等示巴的观测曲线稳定后，再与昨日的基准线重叠比对。'],
+  ['迦勒底观测', '特异点记录', '第七特异点 · 乌鲁克灵脉观测手记', '示巴观测透镜已锁定终局坐标，玛修与达·芬奇完成灵子转移筐体自检。', '今晚汇总绝对魔兽战线的灵脉数据，明早再把圣杯余波记录交给罗玛尼医生复核。'],
+  ['召唤与礼装', '英灵召唤', '召唤阵观测日志', '召唤阵中心的光先亮起，随后沿外圈扩散。', '玛修把盾放回原位，我在契约簿上补记了回应的时刻。'],
+  ['召唤与礼装', '魔术礼装', '极地制服检修单', '袖口的保温术式已经修复。', '下次出发前，把备用魔力源放进右侧内袋。'],
+  ['管制室', '灵子转移', '转移前的最后确认', '管制室复核目的地、时代与返航坐标。', '听到全员应答后，再合上筐体。'],
+  ['管制室', '秘迹研习', '结界边缘的微光', '黎明时沿结界走了一圈，东侧的微光比昨夜更淡。', '已在地图上标出需要补强的三处节点。'],
+  ['达·芬奇工房', '工房备忘', '魔术礼装维护', '检查礼装魔力回路，更换磨损的接点。', '达·芬奇在工具箱里留了一张新的回路图。']
+].map(([category, name, title, body, note], i) => ({
+  id:`demo-${i}`, category, name, color:'green', description:'迦勒底见习簿 · 示例资料', note,
+  pages:[{ id:'sample', title, body, files:[] }]
+}));
+let demo = false;
+let demoRoom = 'tasks';
+const visibleSubjects = () => demo ? samples : subjectLibrary.subjects;
+const visibleRoom = () => demo ? demoRoom : state.currentView;
+
+function updateDemoMode() {
+  demo = window.SPACE_PUBLIC === true && subjectLibrary.isDefaultCatalog && !hasPersonalSubjects();
+  document.documentElement.toggleAttribute('data-space-demo', demo);
+  for (const link of document.querySelectorAll('a[href], a[data-demo-href]')) {
+    if (demo && link.hasAttribute('href')) {
+      link.dataset.demoHref = link.getAttribute('href');
+      link.removeAttribute('href');
+      link.setAttribute('aria-disabled', 'true');
+    } else if (!demo && link.hasAttribute('data-demo-href')) {
+      link.setAttribute('href', link.dataset.demoHref);
+      link.removeAttribute('aria-disabled');
+      delete link.dataset.demoHref;
+    }
+  }
+  renderedProjects = undefined;
+}
+
+function hasPersonalSubjects() {
+  return Object.values(state.notes).some(days => Object.keys(days || {}).length) ||
+    Object.values(state.noteCategories).some(list => list.length) ||
+    Object.values(state.subjectLinks).some(link => link?.notebookLM) ||
+    Object.values(state.settings.obsidianFolders).some(Boolean) ||
+    state.tasks.some(task => task.subject && task.subject !== 'general');
+}
+
 function applySubjectCatalog() {
+  updateDemoMode();
   for (const { id } of subjectLibrary.subjects) state.notes[id] ||= {};
   if (state.currentView !== 'tasks' && subjectById(state.currentView)?.archived !== false) {
     state.currentView = subjectLibrary.subjects.find(subject => !subject.archived)?.id || 'tasks';
@@ -547,20 +591,20 @@ function initParticles() {
 /* ===== Render ===== */
 function renderAll() {
   const main = document.getElementById('main-content');
-  const enteringRoom = main.dataset.room !== state.currentView;
-  main.dataset.room = state.currentView;
+  const enteringRoom = main.dataset.room !== visibleRoom();
+  main.dataset.room = visibleRoom();
   renderSubjectNav();
   renderTaskSummary();
-  if (state.currentView === 'tasks') { renderTaskView(); }
-  else { renderSubjectView(state.currentView); }
+  if (visibleRoom() === 'tasks') { renderTaskView(); }
+  else { renderSubjectView(visibleRoom()); }
   if (enteringRoom) main.dispatchEvent(new Event('seika:room-change'));
 }
 
 function renderSubjectNav() {
   const nav = document.getElementById('subject-nav');
-  if (renderedCatalog !== subjectLibrary.subjects) {
+  if (renderedCatalog !== visibleSubjects()) {
     const groups = [];
-    for (const subject of subjectLibrary.subjects) {
+    for (const subject of visibleSubjects()) {
       if (subject.archived) continue;
       if (groups.at(-1)?.category !== subject.category) groups.push({ category:subject.category, cards:[] });
       const url = subjectCardUrl(resourceUrl(subject.url), privateStudyBase || LOCAL_STUDY_BASE);
@@ -577,10 +621,10 @@ function renderSubjectNav() {
     }).join('');
     for (const previous of nav.querySelectorAll('.subject-group, .subject-card')) previous.remove();
     nav.insertAdjacentHTML('afterbegin', cards);
-    renderedCatalog = subjectLibrary.subjects;
+    renderedCatalog = visibleSubjects();
   }
   const { projectLinks } = subjectLibrary;
-  if (renderedProjects !== projectLinks) {
+  if (!demo && renderedProjects !== projectLinks) {
     const privateDefaults = Array.from(nav.querySelectorAll('[data-private-project]'));
     const studyBaseFor = link => privateStudyBase || (link?.hasAttribute('data-local-launch') ? LOCAL_STUDY_BASE : '');
     const customTargets = new Set();
@@ -621,7 +665,7 @@ function renderSubjectNav() {
     renderedProjects = projectLinks;
   }
   document.querySelectorAll('.subject-btn[data-subject]').forEach(btn => {
-    const active = btn.dataset.subject === state.currentView;
+    const active = btn.dataset.subject === visibleRoom();
     btn.classList.toggle('active', active);
     if (active) btn.setAttribute('aria-current', 'true');
     else btn.removeAttribute('aria-current');
@@ -631,7 +675,7 @@ function renderSubjectNav() {
 function openRequestedRoom() {
   const room = new URLSearchParams(location.search).get('room');
   if (!room || document.documentElement.classList.contains('space-gate-pending')) return;
-  const id = room === 'tasks' ? room : findStudySubject(subjectLibrary.subjects, room)?.id;
+  const id = room === 'tasks' ? room : findStudySubject(visibleSubjects(), room)?.id;
   const drawer = Array.from(document.querySelectorAll('#sidebar .subject-btn[data-subject]'))
     .find(button => button.dataset.subject === id);
   if (!drawer) {
@@ -647,12 +691,12 @@ function openRequestedRoom() {
 function renderTaskSummary() {
   const todayStr = today();
   const pending = state.tasks.filter(t => !t.done && t.date === todayStr).length;
-  document.getElementById('task-count').textContent = pending ? `${pending} 项待办` : '今日无待办';
+  document.getElementById('task-count').textContent = demo && !state.tasks.length ? '迦勒底见习簿 · 示例' : pending ? `${pending} 项待办` : '今日无待办';
 }
 
 /* ===== Subject View ===== */
 function renderSubjectView(subj) {
-  const s = subjectById(subj);
+  const s = visibleSubjects().find(item => item.id === subj);
   if (!s) return;
   const sh = document.getElementById('subject-header');
   const vault = encodeURIComponent(state.settings.obsidianVault);
@@ -674,7 +718,10 @@ function renderSubjectView(subj) {
   document.getElementById('view-notes').classList.add('active');
   document.getElementById('view-tasks').classList.remove('active');
   subjectPages.render(s);
-  renderNotes(subj);
+  if (demo) {
+    document.getElementById('view-notes').innerHTML = `<article class="note-card"><h3>见习笔记 · ${escHtml(s.name)}</h3>
+      <p>${escHtml(s.note)}</p><small>示例资料 · 在设置中导入自己的资料即可切换书桌。</small></article>`;
+  } else renderNotes(subj);
 }
 
 const UNCATEGORIZED_NOTE_LABEL = '未分类';
@@ -1108,7 +1155,9 @@ function renderTaskTodo(refreshChoices = false) {
     .sort((a, b) => (a.deadline?.time ?? Infinity) - (b.deadline?.time ?? Infinity));
   panel.querySelector('.task-todo-count').textContent = `${entries.length} 项`;
   const list = panel.querySelector('.task-todo-list');
-  const html = entries.length ? `<ul>${entries.map(({ task, deadline }) => `<li>
+  const showSamples = demo && !state.tasks.length;
+  if (showSamples) panel.querySelector('.task-todo-count').textContent = '示例 · 3 项';
+  const html = showSamples ? `<ul><li>校准示巴近未来观测透镜</li><li>整理第七特异点乌鲁克观测报告</li><li>检修迦勒底魔术礼装魔力回路</li></ul>` : entries.length ? `<ul>${entries.map(({ task, deadline }) => `<li>
     <button type="button" class="task-todo-link" data-task-todo-open="${escHtml(task.id)}">${escHtml(task.title)}</button>
     ${deadline ? ddlBadge(deadline.ddl) : ''}
     ${task.inTodo ? `<button type="button" class="btn btn-secondary btn-sm" data-task-todo-remove="${escHtml(task.id)}" aria-label="将 ${escHtml(task.title)} 移出手动待办">移出</button>` : ''}
@@ -1446,7 +1495,7 @@ function closeSettings() {
 }
 function updateObsidianLink() {
   const vault = encodeURIComponent(state.settings.obsidianVault);
-  document.getElementById('obsidian-link').href = `obsidian://open?vault=${vault}`;
+  if (!demo) document.getElementById('obsidian-link').href = `obsidian://open?vault=${vault}`;
 }
 
 /* ===== Export / Import (includes IndexedDB images) ===== */
@@ -1716,7 +1765,10 @@ function setupEvents() {
     if (!btn) return;
     const subject = btn.dataset.subject;
     const enter = () => {
-      if (state.currentView !== subject) {
+      if (demo) {
+        demoRoom = subject;
+        renderAll();
+      } else if (state.currentView !== subject) {
         state.currentView = subject;
         save();
         renderAll();
@@ -2313,7 +2365,7 @@ async function init() {
   idb = await openSpaceDatabase();
   imageCache = await idbGetAll();
   load();
-  subjectLibrary = await openSubjectLibrary(idb);
+  subjectLibrary = await openSubjectLibrary(idb, window.SPACE_PUBLIC !== true || hasPersonalSubjects());
   applySubjectCatalog();
   subjectPages = setupSubjectPages(subjectLibrary, renderLocalPage, showToast);
   await migrateImages();

@@ -104,9 +104,6 @@
   let forwarded = false;
   let selectingPage = false;
   let leaf = 0;
-  let wheelTotal = 0;
-  let wheelAt = 0;
-  let touchStart;
   let selectedTask = null;
   let selectedTaskIndex = null;
   const taskCardId = card => card.querySelector('[data-task-move]')?.dataset.taskMove;
@@ -158,6 +155,7 @@
   });
   for (const quill of room.querySelectorAll('.folio-quill')) {
     quill.addEventListener('click', async event => {
+      if (!quill.hasAttribute('href')) return;
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       if (houseEntry) return;
@@ -446,7 +444,6 @@
 
   async function turnTo(index) {
     if (turning || book.hidden || index < 0 || index >= pages().length || index === leaf) return;
-    wheelTotal = 0;
     if (!animationsOn() || !window.OpenPageFlip) {
       selectLeaf(index);
       return;
@@ -621,44 +618,6 @@
     });
   }
 
-  function canTurnAtEdge(step) {
-    const bounds = viewport.getBoundingClientRect();
-    if (step < 0) return leaf > 0 && viewport.scrollTop <= 1 && bounds.top >= toolbar.offsetHeight - 2;
-    return leaf < pages().length - 1 && bounds.bottom <= innerHeight + 2 &&
-      viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 2;
-  }
-
-  viewport.addEventListener('wheel', event => {
-    if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-    const step = Math.sign(event.deltaY);
-    if (!step) return;
-    if (turning) {
-      event.preventDefault();
-      return;
-    }
-    if (!canTurnAtEdge(step)) {
-      wheelTotal = 0;
-      return;
-    }
-    event.preventDefault();
-    if (event.timeStamp - wheelAt > 220 || Math.sign(wheelTotal) !== step) wheelTotal = 0;
-    wheelAt = event.timeStamp;
-    wheelTotal += event.deltaY * (event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? 220 : 1);
-    if (Math.abs(wheelTotal) >= 72) void turnTo(leaf + step);
-  }, { passive: false });
-
-  viewport.addEventListener('touchstart', event => {
-    if (event.touches.length !== 1) return;
-    touchStart = { y: event.touches[0].clientY, back: canTurnAtEdge(-1), forward: canTurnAtEdge(1) };
-  }, { passive: true });
-  viewport.addEventListener('touchend', event => {
-    if (!touchStart) return;
-    const dy = touchStart.y - event.changedTouches[0].clientY;
-    if (dy > 56 && touchStart.forward) void turnTo(leaf + 1);
-    if (dy < -56 && touchStart.back) void turnTo(leaf - 1);
-    touchStart = undefined;
-  }, { passive: true });
-  viewport.addEventListener('touchcancel', () => { touchStart = undefined; });
   viewport.addEventListener('keydown', event => {
     if (event.target !== viewport || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     event.preventDefault();
